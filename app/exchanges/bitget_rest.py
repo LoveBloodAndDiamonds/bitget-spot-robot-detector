@@ -14,6 +14,7 @@ from app.exchanges.models import (
     KlineTTLCache,
     Ticker24h,
     parse_bitget_candles,
+    parse_bitget_futures_base_coins,
     parse_bitget_rest_fills,
     parse_bitget_spot_symbols,
     parse_bitget_tickers_24h,
@@ -68,6 +69,21 @@ class BitgetSpotRestClient(_BaseRestClient):
             payload,
             exclude_tokenized_stocks=exclude_tokenized_stocks,
         )
+
+    async def fetch_futures_base_coins(self) -> set[str]:
+        """Загружает базовые монеты всех активных фьючерсов Bitget (USDT/USDC-FUTURES).
+
+        Returns:
+            Множество базовых монет в верхнем регистре (включая снятые множители `1000*`/`1M*`).
+        """
+        bases: set[str] = set()
+        for product_type in ("USDT-FUTURES", "USDC-FUTURES"):
+            payload = await self._get_json(
+                "/api/v2/mix/market/contracts",
+                params={"productType": product_type},
+            )
+            bases.update(parse_bitget_futures_base_coins(payload))
+        return bases
 
     async def fetch_tickers_24h(self) -> dict[str, Ticker24h]:
         """Загружает суточную статистику (объём USDT, цену, изменение) по всем спотовым парам.

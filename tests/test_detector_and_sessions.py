@@ -117,3 +117,53 @@ def test_session_tracker_accumulates_hits_and_expires() -> None:
     assert len(expired) == 1
     assert expired[0].status == "finished"
     assert not tracker.has_active("MTXUSDT")
+
+
+def test_exclude_futures_symbols_filter_and_bitget_futures_parser() -> None:
+    """Проверяет парсер фьючерсов Bitget (вкл. 1000*/1M*) и фильтр «только чисто спот»."""
+    from app.exchanges.models import has_bitget_futures_contract, parse_bitget_futures_base_coins
+
+    payload = {
+        "code": "00000",
+        "data": [
+            {"symbol": "BTCUSDT", "baseCoin": "BTC", "symbolStatus": "normal"},
+            {"symbol": "1000BONKUSDT", "baseCoin": "1000BONK", "symbolStatus": "normal"},
+            {"symbol": "1MBABYDOGEUSDT", "baseCoin": "1MBABYDOGE", "symbolStatus": "normal"},
+            {"symbol": "1INCHUSDT", "baseCoin": "1INCH", "symbolStatus": "normal"},
+            {"symbol": "OLDUSDT", "baseCoin": "OLD", "symbolStatus": "off"},
+        ],
+    }
+    bases = parse_bitget_futures_base_coins(payload)
+    assert has_bitget_futures_contract("BTCUSDT", bases) is True
+    assert has_bitget_futures_contract("BONKUSDT", bases) is True
+    assert has_bitget_futures_contract("BABYDOGEUSDT", bases) is True
+    assert has_bitget_futures_contract("1INCHUSDT", bases) is True
+    assert has_bitget_futures_contract("OLDUSDT", bases) is False
+    assert has_bitget_futures_contract("MTXUSDT", bases) is False
+
+    settings = DetectorSettingsSchema(
+        exclude_futures_symbols=True,
+        periodic_min_ticks=5,
+        periodic_min_slice_usd=50.0,
+        periodic_min_total_usd=300.0,
+    )
+    engine = DetectorEngine(settings)
+    base_ms = 1_798_100_000_000
+
+    # Монета с фьючерсом на Bitget — должна игнорироваться при exclude_futures_symbols=True
+    for idx in range(6):
+        res = engine.process_trade(
+            RawTrade("BONKUSDT", base_ms + idx * 4000, 0.000025, 4_000_000.0, False, idx + 1),
+            context=SymbolContext(volume_24h_usd=500_000.0, has_bitget_futures=True),
+        )
+        assert res is None
+
+    # Чисто спотовая монета (без фьючерса) — должна детектироваться штатно
+    det = None
+    for idx in range(5):
+        det = engine.process_trade(
+            RawTrade("MTXUSDT", base_ms + idx * 4000, 0.1, 1000.0, False, idx + 20),
+            context=SymbolContext(volume_24h_usd=500_000.0, has_bitget_futures=False),
+        )
+    assert det is not None
+    assert det.symbol == "MTXUSDT"

@@ -18,6 +18,7 @@ settings_router = APIRouter(tags=["settings"])
 _BOOL_FIELDS: tuple[str, ...] = (
     "telegram_enabled",
     "session_telegram_edit_enabled",
+    "exclude_futures_symbols",
     "periodic_enabled",
 )
 
@@ -58,6 +59,7 @@ _FIELD_LABELS: dict[str, str] = {
     "max_24h_volume_usd": "Макс. 24h объём ($)",
     "cooldown_sec": "Cooldown по монете (с)",
     "session_idle_timeout_sec": "Таймаут тишины сессии (с)",
+    "exclude_futures_symbols": "Только чисто спотовые монеты (без фьючерсов Bitget)",
     "slice_merge_ms": "Окно склейки ударов (мс)",
     "retention_days": "Хранение истории (дней)",
     "whitelist": "Белый список (Whitelist)",
@@ -113,6 +115,7 @@ def _settings_to_form_values(settings: DetectorSettingsSchema) -> dict[str, Any]
         "max_24h_volume_usd": _format_number_for_input(settings.max_24h_volume_usd),
         "cooldown_sec": str(settings.cooldown_sec),
         "session_idle_timeout_sec": str(settings.session_idle_timeout_sec),
+        "exclude_futures_symbols": settings.exclude_futures_symbols,
         "slice_merge_ms": str(settings.slice_merge_ms),
         "retention_days": str(settings.retention_days),
         "whitelist": ", ".join(settings.whitelist),

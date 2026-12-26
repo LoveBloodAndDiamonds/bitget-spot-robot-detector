@@ -106,6 +106,13 @@ class DetectorSettingsSchema(BaseModel):
         le=1_800,
         description="Таймаут тишины без ударов робота (с), после которого сессия закрывается.",
     )
+    exclude_futures_symbols: bool = Field(
+        default=False,
+        description=(
+            "Смотреть только чисто спотовые монеты Bitget "
+            "(исключать пары, у которых есть фьючерсы на Bitget)."
+        ),
+    )
     slice_merge_ms: int = Field(
         default=150,
         ge=0,

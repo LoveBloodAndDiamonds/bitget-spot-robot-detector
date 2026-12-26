@@ -71,9 +71,10 @@ class TradeSlice:
 
 @dataclass(slots=True, frozen=True)
 class SymbolContext:
-    """Рыночный контекст спотовой пары из справочников Bitget (24h объём в USDT)."""
+    """Рыночный контекст спотовой пары из справочников Bitget (24h объём и наличие фьючерса)."""
 
     volume_24h_usd: float = 0.0
+    has_bitget_futures: bool = False
 
 
 @dataclass(slots=True, frozen=True)

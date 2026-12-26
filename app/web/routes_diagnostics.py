@@ -50,6 +50,8 @@ class DiagnosticsSnapshot:
     parse_errors_total: int
 
     spot_symbols_count: int
+    pure_spot_symbols_count: int
+    exclude_futures_symbols: bool
 
     trades_per_sec: float
     trades_total: int
@@ -194,12 +196,22 @@ def build_diagnostics_snapshot(
         0,
         _safe_int(metrics.get("spot_symbols_count"), _safe_int(metrics.get("symbols_total"), 0)),
     )
+    pure_spot_symbols = max(
+        0,
+        _safe_int(metrics.get("pure_spot_symbols_count"), 0),
+    )
 
     sync_items = [
         _build_sync_item(
             title="Bitget Spot Symbols",
             subtitle="Список активных USDT-пар (раз в 30 мин)",
             raw=sync_map.get("bitget_spot_symbols"),
+            tz_name=tz_name,
+        ),
+        _build_sync_item(
+            title="Bitget Futures Contracts",
+            subtitle="Справочник фьючерсов Bitget для фильтра «чистый спот» (раз в 30 мин)",
+            raw=sync_map.get("bitget_futures_contracts"),
             tz_name=tz_name,
         ),
         _build_sync_item(
@@ -221,6 +233,8 @@ def build_diagnostics_snapshot(
         reconnects_total=max(0, _safe_int(metrics.get("reconnects_total"), 0)),
         parse_errors_total=max(0, _safe_int(metrics.get("parse_errors_total"), 0)),
         spot_symbols_count=spot_symbols,
+        pure_spot_symbols_count=pure_spot_symbols,
+        exclude_futures_symbols=bool(metrics.get("exclude_futures_symbols", False)),
         trades_per_sec=max(0.0, _safe_float(metrics.get("trades_per_sec"), 0.0)),
         trades_total=max(0, _safe_int(metrics.get("trades_total"), 0)),
         last_trade_label=last_trade_label,

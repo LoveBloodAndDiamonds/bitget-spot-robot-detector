@@ -283,6 +283,78 @@ def parse_bitget_spot_symbols(
     return sorted(active)
 
 
+# Префиксы множителей на Bitget Futures (например, 1000BONKUSDT, 1MBABYDOGEUSDT)
+_BITGET_FUTURES_MULTIPLIER_PREFIXES: tuple[str, ...] = (
+    "1000000",
+    "100000",
+    "10000",
+    "1000",
+    "1M",
+)
+
+
+def parse_bitget_futures_base_coins(payload: Any) -> set[str]:
+    """Извлекает базовые монеты активных контрактов из `GET /api/v2/mix/market/contracts`.
+
+    Нормализует контракты с множителем (например, `1000BONK` -> `BONK`, `1MBABYDOGE` -> `BABYDOGE`),
+    чтобы точно определять, есть ли у спотовой пары Bitget Spot фьючерс на Bitget.
+
+    Args:
+        payload: Распарсенный JSON-ответ Bitget `/api/v2/mix/market/contracts`.
+
+    Returns:
+        Множество базовых монет в верхнем регистре (например, `{"BTC", "BONK", "BABYDOGE"}`).
+    """
+    raw_data = _extract_bitget_data(payload) if isinstance(payload, dict) else payload
+    if not isinstance(raw_data, list):
+        return set()
+
+    bases: set[str] = set()
+    for item in raw_data:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("symbolStatus", "")).strip().lower()
+        if status and status not in {"normal", "listed"}:
+            continue
+
+        base = str(item.get("baseCoin", "")).strip().upper()
+        if not base:
+            symbol = str(item.get("symbol", "")).strip().upper()
+            if len(symbol) > 4 and symbol.endswith(("USDT", "PERP")):
+                base = symbol[:-4]
+        if not base:
+            continue
+
+        bases.add(base)
+        for prefix in _BITGET_FUTURES_MULTIPLIER_PREFIXES:
+            if base.startswith(prefix) and len(base) > len(prefix):
+                bases.add(base[len(prefix) :])
+
+    return bases
+
+
+def has_bitget_futures_contract(
+    spot_symbol: str,
+    futures_base_coins: set[str] | frozenset[str],
+) -> bool:
+    """Проверяет, существует ли для спотового тикера Bitget Spot фьючерсный контракт на Bitget.
+
+    Args:
+        spot_symbol: Спотовый тикер Bitget (например, `BONKUSDT` или `MTXUSDT`).
+        futures_base_coins: Множество нормализованных базовых монет Bitget Futures.
+
+    Returns:
+        `True`, если у монеты есть фьючерс на Bitget, иначе `False` (чисто спотовая монета).
+    """
+    if not futures_base_coins:
+        return False
+    clean = spot_symbol.strip().upper()
+    if not clean:
+        return False
+    base = clean[:-4] if clean.endswith("USDT") and len(clean) > 4 else clean
+    return base in futures_base_coins
+
+
 def parse_bitget_tickers_24h(payload: Any) -> dict[str, Ticker24h]:
     """Парсит ответ `GET /api/v2/spot/market/tickers` в словарь суточной статистики по символам.
 

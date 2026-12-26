@@ -41,7 +41,11 @@
   <article class="card diag-kpi-card">
     <div class="diag-kpi-top">
       <span class="kpi-label">Охват рынка</span>
-      <span class="badge badge-binance">USDT Spot</span>
+      {% if diag.pure_spot_symbols_count > 0 %}
+        <span class="badge badge-binance mono">{{ diag.pure_spot_symbols_count }} чисто Spot</span>
+      {% else %}
+        <span class="badge badge-binance">USDT Spot</span>
+      {% endif %}
     </div>
     <div class="diag-kpi-value mono text-gold">
       {{ diag.spot_symbols_count }}
@@ -151,6 +155,11 @@
       <span class="badge {% if diag.telegram_enabled %}badge-status-ok{% else %}badge-aster-only{% endif %}">
         Telegram: {{ "ВКЛ" if diag.telegram_enabled else "ВЫКЛ" }}
       </span>
+      {% if diag.exclude_futures_symbols %}
+      <span class="badge badge-binance">
+        Фильтр: только чистый Spot
+      </span>
+      {% endif %}
       <span class="badge badge-aster-only mono">
         Очереди: sig {{ diag.signal_queue_size }} · tg {{ diag.telegram_queue_size }}
       </span>

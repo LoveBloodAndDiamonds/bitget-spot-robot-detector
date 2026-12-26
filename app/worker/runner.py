@@ -17,7 +17,7 @@ from app.detector.models import DetectionResult, RawTrade, SymbolContext
 from app.detector.sessions import SessionTracker
 from app.exchanges.bitget_rest import BitgetSpotRestClient
 from app.exchanges.bitget_ws import BitgetStreamPool
-from app.exchanges.models import ExchangeAPIError, WsPoolMetrics
+from app.exchanges.models import ExchangeAPIError, WsPoolMetrics, has_bitget_futures_contract
 from app.notifications.events import RobotSignalEvent, SignalPublisher
 from app.notifications.telegram import TelegramNotifier
 from app.trading.trader import BitgetSpotAutoTrader
@@ -138,9 +138,11 @@ class ScreenerWorker:
 
         # Актуальное состояние биржевых справочников в памяти
         self._spot_symbols: list[str] = []
+        self._futures_base_coins: set[str] = set()
         self._volumes_24h: dict[str, float] = {}
 
         self._sync_bitget_symbols = _SyncTracker()
+        self._sync_bitget_futures = _SyncTracker()
         self._sync_bitget_tickers = _SyncTracker()
 
         self._signal_queue: asyncio.Queue[DetectionResult] = asyncio.Queue(
@@ -369,7 +371,10 @@ class ScreenerWorker:
         if symbol in self._pending_start_symbols:
             return
 
-        context = SymbolContext(volume_24h_usd=self._volumes_24h.get(symbol, 0.0))
+        context = SymbolContext(
+            volume_24h_usd=self._volumes_24h.get(symbol, 0.0),
+            has_bitget_futures=self._has_bitget_futures(symbol),
+        )
         detection = self._detector.evaluate_symbol(symbol, now_ms=now_ms, context=context)
         if detection is not None:
             self._pending_start_symbols.add(symbol)
@@ -445,7 +450,10 @@ class ScreenerWorker:
             self._detector.ingest_trade(trade)
             return None
 
-        context = SymbolContext(volume_24h_usd=self._volumes_24h.get(symbol, 0.0))
+        context = SymbolContext(
+            volume_24h_usd=self._volumes_24h.get(symbol, 0.0),
+            has_bitget_futures=self._has_bitget_futures(symbol),
+        )
         detection = self._detector.process_trade(trade, context=context)
         if detection is None:
             return None
@@ -515,9 +523,11 @@ class ScreenerWorker:
 
         self._apply_settings(new_settings, updated_at=updated_at)
         logger.info(
-            "Настройки обновлены на лету (updated_at={ts}, periodic={per}, telegram={tg}).",
+            "Настройки обновлены на лету (updated_at={ts}, periodic={per}, "
+            "pure_spot={pure_spot}, telegram={tg}).",
             ts=updated_at.isoformat(),
             per=new_settings.periodic_enabled,
+            pure_spot=new_settings.exclude_futures_symbols,
             tg=new_settings.telegram_enabled,
         )
         return True
@@ -529,6 +539,9 @@ class ScreenerWorker:
         payload.update(
             {
                 "spot_symbols_count": len(self._spot_symbols),
+                "pure_spot_symbols_count": self._count_pure_spot_symbols(),
+                "futures_bases_count": len(self._futures_base_coins),
+                "exclude_futures_symbols": self._settings.exclude_futures_symbols,
                 "signals_emitted_session": self._signals_emitted_session,
                 "active_sessions_count": self._sessions.active_count,
                 "signal_queue_size": self._signal_queue.qsize(),
@@ -539,6 +552,7 @@ class ScreenerWorker:
                 "trading_mode": self._settings.trading_mode,
                 "sync": {
                     "bitget_spot_symbols": self._sync_bitget_symbols.to_dict(),
+                    "bitget_futures_contracts": self._sync_bitget_futures.to_dict(),
                     "bitget_tickers_24h": self._sync_bitget_tickers.to_dict(),
                 },
             }
@@ -608,7 +622,39 @@ class ScreenerWorker:
         if self._stop_event.is_set():
             return
 
-        await self._sync_bitget_tickers_24h()
+        await asyncio.gather(
+            self._sync_bitget_futures_symbols(),
+            self._sync_bitget_tickers_24h(),
+        )
+
+    async def _sync_bitget_futures_symbols(self) -> bool:
+        """Обновляет список базовых монет с фьючерсами Bitget (graceful fallback на кэш)."""
+        try:
+            bases = await self._bitget_rest.fetch_futures_base_coins()
+            if not bases:
+                raise ExchangeAPIError("Bitget Futures contracts вернул пустой список.")
+            self._futures_base_coins = bases
+            self._sync_bitget_futures.mark_ok(len(bases))
+            return True
+        except Exception as exc:  # noqa: BLE001
+            self._sync_bitget_futures.mark_error(
+                str(exc),
+                fallback_count=len(self._futures_base_coins),
+            )
+            logger.warning("Ошибка синхронизации Bitget Futures contracts: {err}", err=exc)
+            return False
+
+    def _has_bitget_futures(self, spot_symbol: str) -> bool:
+        """Проверяет, есть ли у спотовой пары Bitget Spot фьючерсный контракт на Bitget."""
+        return has_bitget_futures_contract(spot_symbol, self._futures_base_coins)
+
+    def _count_pure_spot_symbols(self) -> int:
+        """Считает количество чисто спотовых пар Bitget Spot (без фьючерсов Bitget)."""
+        if not self._spot_symbols:
+            return 0
+        if not self._futures_base_coins:
+            return len(self._spot_symbols)
+        return sum(1 for sym in self._spot_symbols if not self._has_bitget_futures(sym))
 
     async def _sync_bitget_spot_symbols(self, *, update_stream_pool: bool) -> bool:
         """Обновляет список активных USDT Spot пар Bitget и ребалансирует WS-шарды."""
@@ -695,6 +741,7 @@ class ScreenerWorker:
             if self._stop_event.is_set():
                 break
             await self._sync_bitget_spot_symbols(update_stream_pool=True)
+            await self._sync_bitget_futures_symbols()
 
     async def _heartbeat_loop(self) -> None:
         """Периодически обновляет запись `worker_heartbeat` в PostgreSQL (раз в 5 с)."""

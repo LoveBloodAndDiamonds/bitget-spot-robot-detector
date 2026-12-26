@@ -198,7 +198,10 @@ class DetectorEngine:
         now_ms: int,
         context: SymbolContext,
     ) -> bool:
-        """Проверяет рыночные префильтры (24h объём и cooldown)."""
+        """Проверяет рыночные префильтры (чисто спотовые монеты, 24h объём и cooldown)."""
+        if self._settings.exclude_futures_symbols and context.has_bitget_futures:
+            return False
+
         max_vol = self._settings.max_24h_volume_usd
         if max_vol > 0.0 and context.volume_24h_usd > max_vol:
             return False

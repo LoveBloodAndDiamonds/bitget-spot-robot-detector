@@ -207,6 +207,21 @@
         </div>
 
         <div class="settings-card-body">
+          <label class="toggle-row">
+            <span class="toggle-row-text">
+              <span class="toggle-row-title">Только чисто спотовые монеты (без фьючерсов Bitget)</span>
+              <span class="field-hint">Исключать монеты, у которых есть фьючерс на Bitget — смотреть только чистый спот</span>
+            </span>
+            <span class="switch">
+              <input
+                type="checkbox"
+                name="exclude_futures_symbols"
+                {% if form_values.exclude_futures_symbols %}checked{% endif %}
+              >
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+
           <div class="form-grid-2">
             <div class="form-field">
               <label class="form-label" for="max_24h_volume_usd">Макс. 24h объём ($)</label>
