@@ -1,0 +1,12 @@
+{% if result.ok %}
+  <div class="alert-banner alert-banner-success" style="margin: 0; padding: 8px 12px;" role="status">
+    <strong>Подключение к Bitget Spot ({{ result.mode | upper }}) успешно ✓</strong><br>
+    <span class="mono">
+      Баланс USDT: {{ result.wallet_balance_usdt | usd }} · Доступно: {{ result.available_balance_usdt | usd }}
+    </span>
+  </div>
+{% else %}
+  <div class="alert-banner alert-banner-error" style="margin: 0; padding: 8px 12px;" role="alert">
+    <strong>Ошибка подключения:</strong> {{ result.error }}
+  </div>
+{% endif %}

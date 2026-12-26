@@ -1,0 +1,292 @@
+<div
+  id="trading-live-region"
+  class="trading-live-region"
+  hx-get="/partials/trading"
+  hx-trigger="every 3s"
+  hx-target="#trading-live-region"
+  hx-swap="outerHTML"
+>
+  <!-- 4 сводные KPI-карточки спотовой торговли -->
+  <section class="diag-kpi-grid" aria-label="Сводка автоторговли">
+    <article class="card diag-kpi-card">
+      <div class="diag-kpi-top">
+        <span class="kpi-label">Открытые позиции</span>
+        <span class="badge {% if summary.open_count > 0 %}badge-session-active{% else %}badge-session-finished{% endif %} mono">
+          {{ summary.open_count }} / {{ settings.trading_max_open_positions }}
+        </span>
+      </div>
+      <div class="diag-kpi-value mono {% if summary.total_unrealized_pnl_usd > 0 %}text-green{% elif summary.total_unrealized_pnl_usd < 0 %}text-red{% endif %}">
+        {% if summary.total_unrealized_pnl_usd > 0 %}+{% endif %}{{ summary.total_unrealized_pnl_usd | usd }}
+      </div>
+      <div class="diag-kpi-meta mono">
+        <span>Текущий Unrealized PnL</span>
+        <span>Режим: {{ settings.trading_mode | upper }}</span>
+      </div>
+    </article>
+
+    <article class="card diag-kpi-card">
+      <div class="diag-kpi-top">
+        <span class="kpi-label">PnL за сегодня (UTC)</span>
+        {% if settings.trading_daily_loss_limit_usd > 0 and summary.daily_realized_pnl_usd <= -settings.trading_daily_loss_limit_usd %}
+          <span class="badge badge-status-err">ЛИМИТ ДОСТИГНУТ</span>
+        {% else %}
+          <span class="badge badge-aster-only mono">лимит -{{ settings.trading_daily_loss_limit_usd | usd }}</span>
+        {% endif %}
+      </div>
+      <div class="diag-kpi-value mono {% if summary.daily_realized_pnl_usd > 0 %}text-green{% elif summary.daily_realized_pnl_usd < 0 %}text-red{% endif %}">
+        {% if summary.daily_realized_pnl_usd > 0 %}+{% endif %}{{ summary.daily_realized_pnl_usd | usd }}
+      </div>
+      <div class="diag-kpi-meta mono">
+        <span>Реализованный итог суток</span>
+      </div>
+    </article>
+
+    <article class="card diag-kpi-card">
+      <div class="diag-kpi-top">
+        <span class="kpi-label">Общий PnL</span>
+        <span class="badge badge-binance mono">Winrate {{ "%.1f" | format(summary.winrate_pct) }}%</span>
+      </div>
+      <div class="diag-kpi-value mono {% if summary.total_realized_pnl_usd > 0 %}text-green{% elif summary.total_realized_pnl_usd < 0 %}text-red{% endif %}">
+        {% if summary.total_realized_pnl_usd > 0 %}+{% endif %}{{ summary.total_realized_pnl_usd | usd }}
+      </div>
+      <div class="diag-kpi-meta mono">
+        <span>Закрыто: {{ summary.closed_count }} (✓ {{ summary.wins_count }} / ✕ {{ summary.losses_count }})</span>
+      </div>
+    </article>
+
+    <article class="card diag-kpi-card">
+      <div class="diag-kpi-top">
+        <span class="kpi-label">Сумма на сделку</span>
+        <span class="badge badge-mode-periodic mono">SPOT 1×</span>
+      </div>
+      <div class="diag-kpi-value mono text-gold">
+        {{ settings.trading_order_usdt | usd }}
+      </div>
+      <div class="diag-kpi-meta mono">
+        <span>Bitget Spot Market</span>
+        <span>SL -{{ settings.trading_stop_loss_pct }}% / TP +{{ settings.trading_take_profit_pct }}%</span>
+      </div>
+    </article>
+  </section>
+
+  <!-- Открытые спотовые позиции -->
+  <section class="card signals-card" style="margin-top: 16px;">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Открытые позиции ({{ open_trades | length }})</h2>
+        <span class="panel-subtitle">Автообновление каждые 3 с · клик по строке открывает график входа и ударов робота</span>
+      </div>
+      {% if open_trades %}
+        <form
+          method="post"
+          action="/trading/positions/close-all"
+          onsubmit="return window.confirm('Аварийно продать ВСЕ открытые спотовые позиции по рынку?');"
+        >
+          <button type="submit" class="btn btn-sm btn-danger">Продать все</button>
+        </form>
+      {% endif %}
+    </div>
+
+    {% if open_trades %}
+      <div class="table-scroll">
+        <table class="signals-table trading-table">
+          <thead>
+            <tr>
+              <th class="col-left">Тикер</th>
+              <th class="col-left">Режим</th>
+              <th class="col-num">Сумма / Кол-во</th>
+              <th class="col-num">Вход → Текущая</th>
+              <th class="col-num">SL / TP</th>
+              <th class="col-num">Unrealized PnL</th>
+              <th class="col-actions">Действия</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tr in open_trades %}
+              {% set base_usd = tr.notional_usd if tr.notional_usd > 0 else tr.order_usdt %}
+              {% set pct_val = (tr.unrealized_pnl_usd / base_usd * 100.0) if base_usd > 0 else 0.0 %}
+              <tr
+                class="signal-row is-session-active"
+                {% if tr.signal_id %}data-href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}"{% endif %}
+              >
+                <td class="col-left">
+                  <div class="cell-stack">
+                    {% if tr.signal_id %}
+                      <a href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}" class="ticker-link">{{ tr.symbol }}</a>
+                    {% else %}
+                      <span class="ticker-link">{{ tr.symbol }}</span>
+                    {% endif %}
+                    <span class="cell-sub mono">
+                      SPOT BUY{% if tr.signal_id %} · <a href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}" class="inline-gold-link">#{{ tr.signal_id }}</a>{% endif %}
+                    </span>
+                    {% if tr.error_message %}
+                      <span class="cell-sub text-red" title="{{ tr.error_message }}">{{ tr.error_message[:90] }}</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td class="col-left">
+                  <span class="badge {% if tr.trading_mode == 'live' %}badge-status-err{% elif tr.trading_mode == 'demo' %}badge-status-warn{% else %}badge-session-active{% endif %} mono">
+                    {{ tr.trading_mode | upper }}
+                  </span>
+                </td>
+                <td class="col-num mono">
+                  <div class="cell-stack">
+                    <span class="cell-primary">{{ tr.notional_usd | usd }}</span>
+                    <span class="cell-sub">{{ "%g" | format(tr.quantity) }} шт.</span>
+                  </div>
+                </td>
+                <td class="col-num mono">
+                  <div class="cell-stack">
+                    <span class="cell-primary">{{ tr.entry_price | price }}</span>
+                    <span class="cell-sub">→ {{ tr.mark_price | price }}</span>
+                  </div>
+                </td>
+                <td class="col-num mono">
+                  <div class="cell-stack">
+                    <span class="cell-sub text-red">SL {{ tr.stop_loss_price | price if tr.stop_loss_price else '—' }}</span>
+                    <span class="cell-sub text-green">TP {{ tr.take_profit_price | price if tr.take_profit_price else '—' }}</span>
+                  </div>
+                </td>
+                <td class="col-num mono">
+                  <div class="cell-stack">
+                    <span class="cell-primary {% if tr.unrealized_pnl_usd > 0 %}delta-pos{% elif tr.unrealized_pnl_usd < 0 %}delta-neg{% endif %}">
+                      {% if tr.unrealized_pnl_usd > 0 %}+{% endif %}{{ tr.unrealized_pnl_usd | usd }}
+                    </span>
+                    <span class="cell-sub {% if pct_val > 0 %}delta-pos{% elif pct_val < 0 %}delta-neg{% endif %}">
+                      {{ pct_val | pct(true, 2) }}
+                    </span>
+                  </div>
+                </td>
+                <td class="col-actions">
+                  <div class="quick-links">
+                    {% if tr.signal_id %}
+                      <a href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}" class="ext-pill" title="Открыть график сделки и ударов робота">График</a>
+                    {% endif %}
+                    <a href="{{ tr.symbol | bitget_url }}" target="_blank" rel="noopener noreferrer" class="ext-pill is-binance">Bitget</a>
+                    <form
+                      method="post"
+                      action="/trading/positions/{{ tr.id }}/close"
+                      onsubmit="return window.confirm('Продать {{ tr.symbol }} по рынку на Bitget Spot?');"
+                    >
+                      <button type="submit" class="btn btn-sm btn-danger">Продать</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding: 28px 18px;">
+        <p class="empty-state-text">Сейчас открытых спотовых позиций нет.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <!-- История сделок и пропусков -->
+  <section class="card signals-card" style="margin-top: 16px;">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">История сделок и фильтров ({{ history_trades | length }})</h2>
+        <span class="panel-subtitle">Закрытые позиции, ошибки и пропуски · клик по строке открывает график входа</span>
+      </div>
+    </div>
+
+    {% if history_trades %}
+      <div class="table-scroll">
+        <table class="signals-table trading-table">
+          <thead>
+            <tr>
+              <th class="col-left">Время</th>
+              <th class="col-left">Тикер</th>
+              <th class="col-left">Статус / Причина</th>
+              <th class="col-num">Сумма</th>
+              <th class="col-num">Вход → Выход</th>
+              <th class="col-num">PnL</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tr in history_trades %}
+              <tr
+                class="{% if tr.signal_id %}signal-row{% endif %}"
+                {% if tr.signal_id %}data-href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}"{% endif %}
+              >
+                <td class="col-left mono">
+                  <div class="cell-stack">
+                    <span class="cell-primary">{{ tr.created_at | dt_time }}</span>
+                    <span class="cell-sub">{{ tr.created_at | dt_full }}</span>
+                  </div>
+                </td>
+                <td class="col-left">
+                  <div class="cell-stack">
+                    {% if tr.signal_id %}
+                      <a href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}" class="ticker-link">{{ tr.symbol }}</a>
+                    {% else %}
+                      <span class="ticker-link">{{ tr.symbol }}</span>
+                    {% endif %}
+                    <span class="cell-sub mono">
+                      {{ tr.trading_mode | upper }}{% if tr.signal_id %} · <a href="/signals/{{ tr.signal_id }}?trade_id={{ tr.id }}" class="inline-gold-link">#{{ tr.signal_id }}</a>{% endif %}
+                    </span>
+                  </div>
+                </td>
+                <td class="col-left">
+                  <div class="cell-stack">
+                    {% if tr.status == 'closed' %}
+                      <span class="badge {% if tr.realized_pnl_usd > 0 %}badge-status-ok{% elif tr.realized_pnl_usd < 0 %}badge-status-err{% else %}badge-session-finished{% endif %}">
+                        {{ reason_titles.get(tr.close_reason or '', tr.close_reason or 'Закрыто') }}
+                      </span>
+                    {% elif tr.status == 'skipped' %}
+                      <span class="badge badge-aster-only">
+                        Пропуск: {{ reason_titles.get(tr.close_reason or '', tr.close_reason or 'фильтр') }}
+                      </span>
+                    {% else %}
+                      <span class="badge badge-status-err">Ошибка</span>
+                    {% endif %}
+                    {% if tr.error_message %}
+                      <span class="cell-sub" title="{{ tr.error_message }}">{{ tr.error_message[:72] }}{% if tr.error_message | length > 72 %}…{% endif %}</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td class="col-num mono">
+                  {% if tr.notional_usd > 0 %}
+                    {{ tr.notional_usd | usd }}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td class="col-num mono">
+                  {% if tr.entry_price > 0 %}
+                    {{ tr.entry_price | price }}{% if tr.exit_price %} → {{ tr.exit_price | price }}{% endif %}
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td class="col-num mono">
+                  {% if tr.status == 'closed' %}
+                    <div class="cell-stack">
+                      <span class="cell-primary {% if tr.realized_pnl_usd > 0 %}delta-pos{% elif tr.realized_pnl_usd < 0 %}delta-neg{% endif %}">
+                        {% if tr.realized_pnl_usd > 0 %}+{% endif %}{{ tr.realized_pnl_usd | usd }}
+                      </span>
+                      <span class="cell-sub {% if tr.realized_pnl_pct > 0 %}delta-pos{% elif tr.realized_pnl_pct < 0 %}delta-neg{% endif %}">
+                        {{ tr.realized_pnl_pct | pct(true, 2) }}
+                      </span>
+                    </div>
+                  {% else %}
+                    <span class="cell-sub">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state" style="padding: 28px 18px;">
+        <p class="empty-state-text">
+          История сделок пока пуста. Включите автоторговлю в режиме Paper или Demo ниже, чтобы проверить входы и срабатывание стопов.
+        </p>
+      </div>
+    {% endif %}
+  </section>
+</div>

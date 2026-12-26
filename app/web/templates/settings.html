@@ -1,0 +1,622 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Настройки на лету</h1>
+      <p class="page-subtitle">
+        Параметры сохраняются в PostgreSQL и автоматически применяются воркером в течение 3 секунд без перезапуска.
+      </p>
+    </div>
+    <div class="page-header-right">
+      <span class="signal-hero-meta mono">
+        Обновлено: {{ updated_at | dt_full }}
+      </span>
+    </div>
+  </div>
+
+  {% if flash_success %}
+    <div class="alert-banner alert-banner-success" role="status">
+      {{ flash_success }}
+    </div>
+  {% endif %}
+
+  {% if error_summary %}
+    <div class="alert-banner alert-banner-error" role="alert">
+      <strong>Проверьте корректность введённых параметров:</strong>
+      <ul>
+        {% for msg in error_summary %}
+          <li>{{ msg }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <details class="mode-guide settings-guide">
+    <summary class="mode-guide-summary">
+      <span class="mode-guide-q" aria-hidden="true">?</span>
+      <span>Памятка: как работает детектор и как быстро подкрутить чувствительность</span>
+      <span class="mode-guide-chevron" aria-hidden="true">▾</span>
+    </summary>
+    <div class="mode-guide-grid">
+      <div class="mode-guide-item">
+        <div class="mode-guide-head">
+          <span class="badge badge-mode-periodic">Periodic (Ритм)</span>
+        </div>
+        <p class="mode-guide-text">
+          Ищет агрессивные покупки на Bitget Spot через <strong>примерно равные интервалы</strong> (как метроном: каждые 1–15 сек).
+          Ловит алгоритмического «покупаша» даже с плавающим размером ордеров.
+        </p>
+      </div>
+      <div class="mode-guide-item">
+        <div class="mode-guide-head">
+          <span class="badge badge-binance">Совет по настройке</span>
+        </div>
+        <p class="mode-guide-text">
+          <strong>Нужна только одна монета (например, MTX)?</strong> Укажите <code>MTXUSDT</code> в <em>Whitelist</em>.
+          <strong>Много лишних сигналов?</strong> Поднимите <em>Мин. число ударов</em> (до 6) или <em>Мин. сумма серии</em>.
+        </p>
+      </div>
+    </div>
+  </details>
+
+  <form id="settings-form" method="post" action="/settings" novalidate>
+    <div class="settings-grid">
+      <!-- Карточка 1: Telegram уведомления -->
+      <section class="card settings-card">
+        <div class="settings-card-header">
+          <div>
+            <h2 class="settings-card-title">Telegram уведомления</h2>
+            <p class="settings-card-desc">Мгновенные карточки сигналов с кнопкой Bitget Spot</p>
+          </div>
+          <label class="switch" title="Включить или выключить отправку в Telegram">
+            <input
+              type="checkbox"
+              name="telegram_enabled"
+              {% if form_values.telegram_enabled %}checked{% endif %}
+            >
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-card-body">
+          <div class="form-field">
+            <label class="form-label" for="telegram_bot_token">Bot Token (от @BotFather)</label>
+            <div style="display: flex; gap: 8px;">
+              <input
+                type="password"
+                id="telegram_bot_token"
+                name="telegram_bot_token"
+                class="form-input mono {% if field_errors.get('telegram_bot_token') %}is-invalid{% endif %}"
+                value="{{ form_values.telegram_bot_token }}"
+                placeholder="123456789:AA..."
+                autocomplete="off"
+              >
+              <button
+                type="button"
+                id="toggle-bot-token-btn"
+                class="btn btn-ghost"
+                style="height: 36px; flex-shrink: 0;"
+                title="Показать или скрыть токен"
+              >
+                Показать
+              </button>
+            </div>
+            {% if field_errors.get('telegram_bot_token') %}
+              <span class="field-error">{{ field_errors.get('telegram_bot_token') }}</span>
+            {% endif %}
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="telegram_chat_id">Chat ID</label>
+              <input
+                type="text"
+                id="telegram_chat_id"
+                name="telegram_chat_id"
+                class="form-input mono {% if field_errors.get('telegram_chat_id') %}is-invalid{% endif %}"
+                value="{{ form_values.telegram_chat_id }}"
+                placeholder="-1001234567890"
+              >
+              {% if field_errors.get('telegram_chat_id') %}
+                <span class="field-error">{{ field_errors.get('telegram_chat_id') }}</span>
+              {% else %}
+                <span class="field-hint">Личный ID, группа или канал</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="telegram_thread_id">Thread ID (опционально)</label>
+              <input
+                type="number"
+                id="telegram_thread_id"
+                name="telegram_thread_id"
+                class="form-input mono {% if field_errors.get('telegram_thread_id') %}is-invalid{% endif %}"
+                value="{{ form_values.telegram_thread_id }}"
+                min="1"
+                step="1"
+                placeholder="Пусто — общий чат"
+              >
+              {% if field_errors.get('telegram_thread_id') %}
+                <span class="field-error">{{ field_errors.get('telegram_thread_id') }}</span>
+              {% else %}
+                <span class="field-hint">Для топика внутри супергруппы</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="telegram-test-row">
+            <button
+              type="button"
+              class="btn btn-gold"
+              hx-post="/settings/test-telegram"
+              hx-include="#settings-form"
+              hx-target="#telegram-test-slot"
+              hx-swap="innerHTML"
+              hx-indicator="#tg-test-indicator"
+            >
+              Отправить тест
+            </button>
+            <span id="tg-test-indicator" class="htmx-indicator">Отправка...</span>
+            <div id="telegram-test-slot" class="telegram-test-slot"></div>
+          </div>
+
+          <label class="toggle-row">
+            <span class="toggle-row-text">
+              <span class="toggle-row-title">Тихое обновление карточки сессии</span>
+              <span class="field-hint">Редактировать стартовое сообщение по мере работы робота и при завершении</span>
+            </span>
+            <span class="switch">
+              <input
+                type="checkbox"
+                name="session_telegram_edit_enabled"
+                {% if form_values.session_telegram_edit_enabled %}checked{% endif %}
+              >
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+
+          <div class="form-field">
+            <label class="form-label" for="session_telegram_edit_interval_sec">Интервал обновления в Telegram (с)</label>
+            <input
+              type="number"
+              id="session_telegram_edit_interval_sec"
+              name="session_telegram_edit_interval_sec"
+              class="form-input mono {% if field_errors.get('session_telegram_edit_interval_sec') %}is-invalid{% endif %}"
+              value="{{ form_values.session_telegram_edit_interval_sec }}"
+              min="15"
+              max="300"
+              step="5"
+            >
+            {% if field_errors.get('session_telegram_edit_interval_sec') %}
+              <span class="field-error">{{ field_errors.get('session_telegram_edit_interval_sec') }}</span>
+            {% else %}
+              <span class="field-hint">Как часто редактировать живую карточку (дефолт 30 с)</span>
+            {% endif %}
+          </div>
+        </div>
+      </section>
+
+      <!-- Карточка 2: Префильтры рынка -->
+      <section class="card settings-card">
+        <div class="settings-card-header">
+          <div>
+            <h2 class="settings-card-title">Префильтры рынка</h2>
+            <p class="settings-card-desc">Отсечение шумных монет, пауза между сигналами и списки тикеров</p>
+          </div>
+        </div>
+
+        <div class="settings-card-body">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="max_24h_volume_usd">Макс. 24h объём ($)</label>
+              <input
+                type="number"
+                id="max_24h_volume_usd"
+                name="max_24h_volume_usd"
+                class="form-input mono {% if field_errors.get('max_24h_volume_usd') %}is-invalid{% endif %}"
+                value="{{ form_values.max_24h_volume_usd }}"
+                min="0"
+                step="any"
+              >
+              {% if field_errors.get('max_24h_volume_usd') %}
+                <span class="field-error">{{ field_errors.get('max_24h_volume_usd') }}</span>
+              {% else %}
+                <span class="field-hint">0 = фильтр выключен (дефолт 3 000 000)</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="cooldown_sec">Cooldown после сессии (с)</label>
+              <input
+                type="number"
+                id="cooldown_sec"
+                name="cooldown_sec"
+                class="form-input mono {% if field_errors.get('cooldown_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.cooldown_sec }}"
+                min="0"
+                max="86400"
+                step="1"
+              >
+              {% if field_errors.get('cooldown_sec') %}
+                <span class="field-error">{{ field_errors.get('cooldown_sec') }}</span>
+              {% else %}
+                <span class="field-hint">Пауза после завершения до нового сигнала</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="session_idle_timeout_sec">Таймаут тишины сессии (с)</label>
+              <input
+                type="number"
+                id="session_idle_timeout_sec"
+                name="session_idle_timeout_sec"
+                class="form-input mono {% if field_errors.get('session_idle_timeout_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.session_idle_timeout_sec }}"
+                min="30"
+                max="1800"
+                step="10"
+              >
+              {% if field_errors.get('session_idle_timeout_sec') %}
+                <span class="field-error">{{ field_errors.get('session_idle_timeout_sec') }}</span>
+              {% else %}
+                <span class="field-hint">Через сколько секунд без ударов закрывать сессию (дефолт 150)</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="slice_merge_ms">Окно склейки ударов (мс)</label>
+              <input
+                type="number"
+                id="slice_merge_ms"
+                name="slice_merge_ms"
+                class="form-input mono {% if field_errors.get('slice_merge_ms') %}is-invalid{% endif %}"
+                value="{{ form_values.slice_merge_ms }}"
+                min="0"
+                max="5000"
+                step="10"
+              >
+              {% if field_errors.get('slice_merge_ms') %}
+                <span class="field-error">{{ field_errors.get('slice_merge_ms') }}</span>
+              {% else %}
+                <span class="field-hint">Склейка дробных исполнений стакана</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="retention_days">Хранение сигналов (дней)</label>
+              <input
+                type="number"
+                id="retention_days"
+                name="retention_days"
+                class="form-input mono {% if field_errors.get('retention_days') %}is-invalid{% endif %}"
+                value="{{ form_values.retention_days }}"
+                min="1"
+                max="365"
+                step="1"
+              >
+              {% if field_errors.get('retention_days') %}
+                <span class="field-error">{{ field_errors.get('retention_days') }}</span>
+              {% else %}
+                <span class="field-hint">Автоочистка старой истории в БД</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="whitelist">Whitelist (если задан — только эти)</label>
+              <textarea
+                id="whitelist"
+                name="whitelist"
+                class="form-textarea {% if field_errors.get('whitelist') %}is-invalid{% endif %}"
+                placeholder="MTXUSDT"
+              >{{ form_values.whitelist }}</textarea>
+              {% if field_errors.get('whitelist') %}
+                <span class="field-error">{{ field_errors.get('whitelist') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="blacklist">Blacklist (игнорировать тикеры)</label>
+              <textarea
+                id="blacklist"
+                name="blacklist"
+                class="form-textarea {% if field_errors.get('blacklist') %}is-invalid{% endif %}"
+                placeholder="BTCUSDT, ETHUSDT"
+              >{{ form_values.blacklist }}</textarea>
+              {% if field_errors.get('blacklist') %}
+                <span class="field-error">{{ field_errors.get('blacklist') }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Карточка 3: Режим Periodic (Ритм) -->
+      <section class="card settings-card settings-card-wide">
+        <div class="settings-card-header">
+          <div>
+            <h2 class="settings-card-title">Режим Periodic (Ритм)</h2>
+            <p class="settings-card-desc">«Робот-метроном» — ловит покупки через примерно равные паузы (например, каждые 5 сек)</p>
+          </div>
+          <label class="switch" title="Включить или выключить режим Periodic">
+            <input
+              type="checkbox"
+              name="periodic_enabled"
+              {% if form_values.periodic_enabled %}checked{% endif %}
+            >
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-card-body">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="periodic_window_sec">Окно поиска (с)</label>
+              <input
+                type="number"
+                id="periodic_window_sec"
+                name="periodic_window_sec"
+                class="form-input mono {% if field_errors.get('periodic_window_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_window_sec }}"
+                min="10"
+                max="600"
+                step="1"
+              >
+              {% if field_errors.get('periodic_window_sec') %}
+                <span class="field-error">{{ field_errors.get('periodic_window_sec') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_min_ticks">Мин. число ударов</label>
+              <input
+                type="number"
+                id="periodic_min_ticks"
+                name="periodic_min_ticks"
+                class="form-input mono {% if field_errors.get('periodic_min_ticks') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_min_ticks }}"
+                min="3"
+                max="30"
+                step="1"
+              >
+              {% if field_errors.get('periodic_min_ticks') %}
+                <span class="field-error">{{ field_errors.get('periodic_min_ticks') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_min_interval_sec">Мин. интервал (с)</label>
+              <input
+                type="number"
+                id="periodic_min_interval_sec"
+                name="periodic_min_interval_sec"
+                class="form-input mono {% if field_errors.get('periodic_min_interval_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_min_interval_sec }}"
+                min="0.2"
+                max="120"
+                step="any"
+              >
+              {% if field_errors.get('periodic_min_interval_sec') %}
+                <span class="field-error">{{ field_errors.get('periodic_min_interval_sec') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_max_interval_sec">Макс. интервал (с)</label>
+              <input
+                type="number"
+                id="periodic_max_interval_sec"
+                name="periodic_max_interval_sec"
+                class="form-input mono {% if field_errors.get('periodic_max_interval_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_max_interval_sec }}"
+                min="1"
+                max="300"
+                step="any"
+              >
+              {% if field_errors.get('periodic_max_interval_sec') %}
+                <span class="field-error">{{ field_errors.get('periodic_max_interval_sec') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_jitter_abs_sec">Допуск абсолютный (с)</label>
+              <input
+                type="number"
+                id="periodic_jitter_abs_sec"
+                name="periodic_jitter_abs_sec"
+                class="form-input mono {% if field_errors.get('periodic_jitter_abs_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_jitter_abs_sec }}"
+                min="0.05"
+                max="10"
+                step="any"
+              >
+              {% if field_errors.get('periodic_jitter_abs_sec') %}
+                <span class="field-error">{{ field_errors.get('periodic_jitter_abs_sec') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_jitter_pct">Допуск относительный (%)</label>
+              <input
+                type="number"
+                id="periodic_jitter_pct"
+                name="periodic_jitter_pct"
+                class="form-input mono {% if field_errors.get('periodic_jitter_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_jitter_pct }}"
+                min="1"
+                max="50"
+                step="any"
+              >
+              {% if field_errors.get('periodic_jitter_pct') %}
+                <span class="field-error">{{ field_errors.get('periodic_jitter_pct') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_max_noise_between">Макс. шума между тиками</label>
+              <input
+                type="number"
+                id="periodic_max_noise_between"
+                name="periodic_max_noise_between"
+                class="form-input mono {% if field_errors.get('periodic_max_noise_between') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_max_noise_between }}"
+                min="0"
+                max="10"
+                step="1"
+              >
+              {% if field_errors.get('periodic_max_noise_between') %}
+                <span class="field-error">{{ field_errors.get('periodic_max_noise_between') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_max_missed_ticks">Макс. пропущенных тактов</label>
+              <input
+                type="number"
+                id="periodic_max_missed_ticks"
+                name="periodic_max_missed_ticks"
+                class="form-input mono {% if field_errors.get('periodic_max_missed_ticks') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_max_missed_ticks }}"
+                min="0"
+                max="2"
+                step="1"
+              >
+              {% if field_errors.get('periodic_max_missed_ticks') %}
+                <span class="field-error">{{ field_errors.get('periodic_max_missed_ticks') }}</span>
+              {% else %}
+                <span class="field-hint">Перешагивать паузу ~2×T без разрыва цепочки (дефолт 1)</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_min_buy_ratio_pct">Мин. доля BUY (%)</label>
+              <input
+                type="number"
+                id="periodic_min_buy_ratio_pct"
+                name="periodic_min_buy_ratio_pct"
+                class="form-input mono {% if field_errors.get('periodic_min_buy_ratio_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_min_buy_ratio_pct }}"
+                min="0"
+                max="100"
+                step="any"
+              >
+              {% if field_errors.get('periodic_min_buy_ratio_pct') %}
+                <span class="field-error">{{ field_errors.get('periodic_min_buy_ratio_pct') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_min_slice_usd">Мин. размер удара ($)</label>
+              <input
+                type="number"
+                id="periodic_min_slice_usd"
+                name="periodic_min_slice_usd"
+                class="form-input mono {% if field_errors.get('periodic_min_slice_usd') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_min_slice_usd }}"
+                min="0"
+                step="any"
+              >
+              {% if field_errors.get('periodic_min_slice_usd') %}
+                <span class="field-error">{{ field_errors.get('periodic_min_slice_usd') }}</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_max_slice_usd">Макс. размер удара ($)</label>
+              <input
+                type="number"
+                id="periodic_max_slice_usd"
+                name="periodic_max_slice_usd"
+                class="form-input mono {% if field_errors.get('periodic_max_slice_usd') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_max_slice_usd }}"
+                min="0"
+                step="any"
+                placeholder="Пусто — без лимита"
+              >
+              {% if field_errors.get('periodic_max_slice_usd') %}
+                <span class="field-error">{{ field_errors.get('periodic_max_slice_usd') }}</span>
+              {% else %}
+                <span class="field-hint">Оставьте пустым или 0 без ограничения</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_max_size_ratio">Макс. разброс размеров (x)</label>
+              <input
+                type="number"
+                id="periodic_max_size_ratio"
+                name="periodic_max_size_ratio"
+                class="form-input mono {% if field_errors.get('periodic_max_size_ratio') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_max_size_ratio }}"
+                min="0"
+                max="100"
+                step="any"
+                placeholder="Пусто — без лимита"
+              >
+              {% if field_errors.get('periodic_max_size_ratio') %}
+                <span class="field-error">{{ field_errors.get('periodic_max_size_ratio') }}</span>
+              {% else %}
+                <span class="field-hint">Макс. отношение max / min удара в серии (0 = выкл)</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="periodic_min_total_usd">Мин. сумма серии ($)</label>
+              <input
+                type="number"
+                id="periodic_min_total_usd"
+                name="periodic_min_total_usd"
+                class="form-input mono {% if field_errors.get('periodic_min_total_usd') %}is-invalid{% endif %}"
+                value="{{ form_values.periodic_min_total_usd }}"
+                min="0"
+                step="any"
+              >
+              {% if field_errors.get('periodic_min_total_usd') %}
+                <span class="field-error">{{ field_errors.get('periodic_min_total_usd') }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="card settings-action-bar">
+      <span class="field-hint">
+        После сохранения воркер подхватит обновлённый конфиг на лету без потери накопленных буферов.
+      </span>
+      <div class="settings-action-group">
+        <button type="submit" class="btn btn-gold">
+          Сохранить настройки
+        </button>
+      </div>
+    </div>
+  </form>
+
+  <form
+    method="post"
+    action="/settings/reset"
+    style="margin-top: 10px; display: flex; justify-content: flex-end;"
+    onsubmit="return window.confirm('Сбросить параметры детектора и префильтры к рекомендованным? Настройки Telegram и торговли сохранятся.');"
+  >
+    <button type="submit" class="btn btn-ghost">
+      Сбросить к рекомендованным
+    </button>
+  </form>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script>
+    (function () {
+      const btn = document.getElementById("toggle-bot-token-btn");
+      const input = document.getElementById("telegram_bot_token");
+      if (!btn || !input) return;
+      btn.addEventListener("click", function () {
+        const isHidden = input.type === "password";
+        input.type = isHidden ? "text" : "password";
+        btn.textContent = isHidden ? "Скрыть" : "Показать";
+      });
+    })();
+  </script>
+{% endblock %}

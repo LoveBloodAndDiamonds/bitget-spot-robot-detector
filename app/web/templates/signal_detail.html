@@ -1,0 +1,412 @@
+{% extends "base.html" %}
+
+{% block extra_head %}
+  {% if signal %}
+    <script src="/static/lightweight-charts.standalone.production.js" defer></script>
+    <script src="/static/signal_chart.js" defer></script>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {% if not signal %}
+    <section class="card">
+      <div class="empty-state">
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </div>
+        <h1 class="empty-state-title">Сигнал #{{ signal_id }} не найден</h1>
+        <p class="empty-state-text">
+          Запись могла быть удалена при плановой ротации старых сигналов или указан неверный идентификатор.
+        </p>
+        <a href="/" class="btn btn-gold" style="margin-top: 8px;">← Вернуться к сигналам</a>
+      </div>
+    </section>
+  {% else %}
+    <div class="page-header">
+      <div class="page-header-left">
+        {% if from_trading %}
+          <a href="/trading" class="btn btn-sm btn-ghost">← К торговле</a>
+        {% else %}
+          <a href="/" class="btn btn-sm btn-ghost">← Назад</a>
+        {% endif %}
+        <span class="signal-hero-symbol">{{ signal.symbol }}</span>
+        <span class="badge badge-binance">Bitget Spot</span>
+        <span class="badge badge-mode-periodic">{{ signal.detector_mode | mode_label }}</span>
+
+        <span
+          id="signal-status-badge"
+          class="badge {% if sess.is_active %}badge-session-active{% else %}badge-session-finished{% endif %} mono"
+        >
+          {% if sess.is_active %}
+            <span class="live-dot" aria-hidden="true"></span>
+            АКТИВЕН · {{ sess.duration_sec | duration(0) }}
+          {% else %}
+            Завершён · {{ sess.duration_sec | duration(1 if sess.duration_sec < 60 else 0) }}
+          {% endif %}
+        </span>
+      </div>
+
+      <div class="page-header-right">
+        <span class="signal-hero-meta mono">
+          Сессия #{{ signal.id }} · старт {{ sess.started_at_ms | ts_ms_time }} · {{ signal.created_at | dt_full }} ({{ display_tz }})
+        </span>
+      </div>
+    </div>
+
+    {% set include_oob = false %}
+    {% include "partials/signal_live_strip.html" %}
+
+    {% if linked_trade %}
+      {% set base_usd = linked_trade.notional_usd if linked_trade.notional_usd > 0 else linked_trade.order_usdt %}
+      {% set tr_pnl = linked_trade.realized_pnl_usd if linked_trade.status == 'closed' else linked_trade.unrealized_pnl_usd %}
+      {% set tr_pct = linked_trade.realized_pnl_pct if linked_trade.status == 'closed' else ((linked_trade.unrealized_pnl_usd / base_usd * 100.0) if base_usd > 0 else 0.0) %}
+      <section class="card trade-detail-strip" aria-label="Сделка по сигналу">
+        <div class="trade-detail-head">
+          <div class="trade-detail-title-group">
+            <span class="badge {% if linked_trade.trading_mode == 'live' %}badge-status-err{% elif linked_trade.trading_mode == 'demo' %}badge-status-warn{% else %}badge-session-active{% endif %} mono">
+              {{ linked_trade.trading_mode | upper }}
+            </span>
+            <strong class="mono">Сделка #{{ linked_trade.id }} · SPOT BUY</strong>
+            {% if linked_trade.status == 'open' %}
+              <span class="badge badge-session-active">Открыта</span>
+            {% else %}
+              <span class="badge {% if tr_pnl > 0 %}badge-status-ok{% elif tr_pnl < 0 %}badge-status-err{% else %}badge-session-finished{% endif %}">
+                {{ trade_reason_labels.get(linked_trade.close_reason or '', linked_trade.close_reason or 'Закрыта') }}
+              </span>
+            {% endif %}
+          </div>
+          <span class="signal-hero-meta mono">
+            Вход: {{ linked_trade.created_at | dt_full }}{% if linked_trade.closed_at %} · Выход: {{ linked_trade.closed_at | dt_full }}{% endif %}
+          </span>
+        </div>
+
+        <div class="trade-detail-metrics mono">
+          <div class="trade-detail-cell">
+            <span class="kpi-label">Вход → {% if linked_trade.status == 'closed' %}Выход{% else %}Текущая{% endif %}</span>
+            <span class="trade-detail-val">
+              <span class="text-entry">{{ linked_trade.entry_price | price }}</span>
+              → {{ (linked_trade.exit_price if linked_trade.exit_price else linked_trade.mark_price) | price }}
+            </span>
+          </div>
+          <div class="trade-detail-cell">
+            <span class="kpi-label">SL / TP</span>
+            <span class="trade-detail-val">
+              <span class="text-red">{{ linked_trade.stop_loss_price | price if linked_trade.stop_loss_price else '—' }}</span>
+              / <span class="text-green">{{ linked_trade.take_profit_price | price if linked_trade.take_profit_price else '—' }}</span>
+            </span>
+          </div>
+          <div class="trade-detail-cell">
+            <span class="kpi-label">Сумма / Кол-во</span>
+            <span class="trade-detail-val">
+              {{ linked_trade.notional_usd | usd }} <span class="text-muted">({{ "%g" | format(linked_trade.quantity) }} шт.)</span>
+            </span>
+          </div>
+          <div class="trade-detail-cell">
+            <span class="kpi-label">{% if linked_trade.status == 'closed' %}Итоговый PnL{% else %}Unrealized PnL{% endif %}</span>
+            <span class="trade-detail-val {% if tr_pnl > 0 %}delta-pos{% elif tr_pnl < 0 %}delta-neg{% endif %}">
+              {% if tr_pnl > 0 %}+{% endif %}{{ tr_pnl | usd }} ({{ tr_pct | pct(true, 2) }})
+            </span>
+          </div>
+        </div>
+      </section>
+    {% endif %}
+
+    <div class="signal-layout">
+      <section
+        id="signal-chart-root"
+        class="card signal-chart-card"
+        data-signal-id="{{ signal.id }}"
+        data-trade-id="{{ linked_trade.id if linked_trade else '' }}"
+        data-symbol="{{ signal.symbol }}"
+        data-display-tz="{{ display_tz }}"
+      >
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Свечной график Bitget Spot и маркеры ударов</h2>
+            <span id="signal-chart-status" class="panel-subtitle mono">Инициализация...</span>
+          </div>
+
+          <div class="chart-controls">
+            <div class="btn-seg-group" role="group" aria-label="Таймфрейм графика">
+              <button type="button" class="btn-seg is-active" data-chart-interval="1m">1m</button>
+              <button type="button" class="btn-seg" data-chart-interval="5m">5m</button>
+              <button type="button" class="btn-seg" data-chart-interval="15m">15m</button>
+            </div>
+
+            <button
+              type="button"
+              id="signal-chart-measure"
+              class="btn btn-sm btn-ghost btn-measure"
+              title="Линейка: зажмите Shift + ЛКМ на графике (или нажмите эту кнопку)"
+              aria-pressed="false"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"></path>
+                <path d="m14.5 12.5 2-2"></path>
+                <path d="m11.5 9.5 2-2"></path>
+                <path d="m8.5 6.5 2-2"></path>
+                <path d="m17.5 15.5 2-2"></path>
+              </svg>
+              <span>Линейка</span>
+            </button>
+
+            <button
+              type="button"
+              id="signal-chart-refresh"
+              class="btn btn-sm btn-ghost"
+              title="Обновить свечи"
+            >
+              Обновить
+            </button>
+          </div>
+        </div>
+
+        <div class="chart-stage">
+          <div id="signal-chart-canvas" class="chart-canvas"></div>
+          <div id="signal-chart-measure-layer" class="chart-measure-layer" hidden>
+            <div id="signal-chart-measure-box" class="chart-measure-box">
+              <svg class="chart-measure-svg" aria-hidden="true">
+                <line id="measure-line-h" class="chart-measure-axis" />
+                <line id="measure-line-v" class="chart-measure-axis" />
+                <polygon id="measure-arrow-h" class="chart-measure-arrow" />
+                <polygon id="measure-arrow-v" class="chart-measure-arrow" />
+              </svg>
+            </div>
+            <div id="signal-chart-measure-badge" class="chart-measure-badge mono">
+              <span id="measure-badge-price" class="chart-measure-badge-main"></span>
+              <span id="measure-badge-bars" class="chart-measure-badge-sub"></span>
+            </div>
+          </div>
+          <div id="signal-chart-overlay" class="chart-overlay">
+            <span id="signal-chart-overlay-title" class="chart-overlay-title">Загрузка свечей...</span>
+            <span id="signal-chart-overlay-text" class="chart-overlay-text">Подключаемся к REST API Bitget Spot</span>
+            <button type="button" id="signal-chart-retry" class="btn btn-sm btn-gold" hidden>
+              Повторить
+            </button>
+          </div>
+        </div>
+
+        <div class="chart-legend">
+          <div class="chart-legend-items">
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch-gold" aria-hidden="true"></span>
+              Цена детекта: <strong class="mono text-gold">{{ signal.price_detect | price }}</strong>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch-green" aria-hidden="true"></span>
+              Удары BUY-робота (стрелка под свечой)
+            </span>
+            {% if linked_trade %}
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch-entry" aria-hidden="true"></span>
+                Вход SPOT: <strong class="mono text-entry">{{ linked_trade.entry_price | price }}</strong>
+              </span>
+              {% if linked_trade.stop_loss_price %}
+                <span class="legend-item">
+                  <span class="legend-swatch legend-swatch-sl" aria-hidden="true"></span>
+                  SL
+                </span>
+              {% endif %}
+              {% if linked_trade.take_profit_price %}
+                <span class="legend-item">
+                  <span class="legend-swatch legend-swatch-tp" aria-hidden="true"></span>
+                  TP
+                </span>
+              {% endif %}
+            {% endif %}
+            <span class="legend-item text-muted">
+              <kbd class="kbd-hint">Shift</kbd> + клик — линейка
+            </span>
+          </div>
+          <span class="mono text-muted">Часовой пояс: {{ display_tz }}</span>
+        </div>
+      </section>
+
+      <aside class="signal-side-column">
+        <section class="card" style="overflow: hidden;">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Удары робота (Proof of Robot)</h2>
+              <span id="proof-recent-count" class="panel-subtitle mono">
+                {% if has_distinct_recent %}
+                  {{ hits_in_recent }} ритм · {{ noise_in_recent }} шум
+                {% else %}
+                  {{ hits_in_snapshot }} ритм · {{ noise_in_snapshot }} шум
+                {% endif %}
+              </span>
+            </div>
+
+            {% if has_distinct_recent or sess.is_active %}
+              <div class="proof-tabs" role="tablist" aria-label="Срез ударов робота">
+                <button
+                  type="button"
+                  class="proof-tab-btn is-active"
+                  data-proof-tab="recent"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  Последние
+                </button>
+                <button
+                  type="button"
+                  class="proof-tab-btn"
+                  data-proof-tab="start"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  Старт ({{ hits_in_snapshot }})
+                </button>
+              </div>
+            {% endif %}
+          </div>
+
+          {% if proof_rows or recent_proof_rows %}
+            <div class="proof-table-wrap">
+              <table class="proof-table">
+                <thead>
+                  <tr>
+                    <th>Время</th>
+                    <th>+Δt</th>
+                    <th>Объём</th>
+                    <th>Цена</th>
+                    <th>Тип</th>
+                  </tr>
+                </thead>
+                <tbody
+                  id="proof-recent-tbody"
+                  data-proof-pane="recent"
+                  {% if not (has_distinct_recent or sess.is_active) %}hidden{% endif %}
+                >
+                  {% for row in recent_proof_rows %}
+                    <tr class="{% if row.is_chain_hit %}is-hit{% else %}is-noise{% endif %}">
+                      <td class="mono">{{ row.ts_ms | ts_ms_time(true) }}</td>
+                      <td class="mono">
+                        {% if row.dt_prev_sec is not none %}+{{ "%.2f" | format(row.dt_prev_sec) }}s{% else %}—{% endif %}
+                      </td>
+                      <td class="mono {% if row.is_chain_hit %}text-green{% endif %}">{{ row.notional_usd | usd }}</td>
+                      <td class="mono">{{ row.vwap_price | price(false) }}</td>
+                      <td>
+                        {% if row.is_chain_hit %}
+                          <span class="badge badge-hit">Ритм</span>
+                        {% elif row.side == 'SELL' %}
+                          <span class="badge badge-sell">SELL</span>
+                        {% else %}
+                          <span class="badge badge-noise">Шум</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+                <tbody
+                  id="proof-start-tbody"
+                  data-proof-pane="start"
+                  {% if has_distinct_recent or sess.is_active %}hidden{% endif %}
+                >
+                  {% for row in proof_rows %}
+                    <tr class="{% if row.is_chain_hit %}is-hit{% else %}is-noise{% endif %}">
+                      <td class="mono">{{ row.ts_ms | ts_ms_time(true) }}</td>
+                      <td class="mono">
+                        {% if row.dt_prev_sec is not none %}
+                          +{{ "%.2f" | format(row.dt_prev_sec) }}s
+                        {% else %}
+                          —
+                        {% endif %}
+                      </td>
+                      <td class="mono {% if row.is_chain_hit %}text-green{% endif %}">
+                        {{ row.notional_usd | usd }}
+                      </td>
+                      <td class="mono">{{ row.vwap_price | price(false) }}</td>
+                      <td>
+                        {% if row.is_chain_hit %}
+                          <span class="badge badge-hit">Ритм</span>
+                        {% elif row.side == 'SELL' %}
+                          <span class="badge badge-sell">SELL</span>
+                        {% else %}
+                          <span class="badge badge-noise">Шум</span>
+                        {% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="empty-state" style="padding: 32px 18px;">
+              <p class="empty-state-text">
+                Детальный снапшот отдельных ударов для этого сигнала отсутствует.
+              </p>
+            </div>
+          {% endif %}
+        </section>
+
+        <section class="card signal-actions-card">
+          <div class="signal-meta-grid">
+            <div class="signal-meta-item">
+              <span class="signal-meta-key">Цена старта</span>
+              <span class="signal-meta-val mono">{{ signal.price_start | price }}</span>
+            </div>
+            <div class="signal-meta-item">
+              <span class="signal-meta-key">Цена детекта</span>
+              <span class="signal-meta-val mono text-gold">{{ signal.price_detect | price }}</span>
+            </div>
+            <div class="signal-meta-item">
+              <span class="signal-meta-key">Уверенность</span>
+              <span class="signal-meta-val mono">{{ "%.1f" | format(signal.confidence_score) }}%</span>
+            </div>
+            <div class="signal-meta-item">
+              <span class="signal-meta-key">Telegram</span>
+              <span class="signal-meta-val">
+                {% if signal.telegram_sent %}
+                  <span class="text-green">Отправлено ✓</span>
+                {% elif signal.telegram_error %}
+                  <span class="text-red" title="{{ signal.telegram_error }}">Ошибка</span>
+                {% else %}
+                  <span class="text-muted">Не отправлялся</span>
+                {% endif %}
+              </span>
+            </div>
+          </div>
+
+          <div class="signal-action-buttons">
+            <a
+              href="{{ signal.symbol | bitget_url }}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-gold"
+            >
+              Открыть на Bitget Spot ↗
+            </a>
+          </div>
+
+          {% include "partials/blacklist_action.html" %}
+        </section>
+      </aside>
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  <script>
+    (function () {
+      const buttons = document.querySelectorAll("[data-proof-tab]");
+      if (!buttons.length) return;
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const target = btn.getAttribute("data-proof-tab");
+          buttons.forEach(function (other) {
+            const active = other === btn;
+            other.classList.toggle("is-active", active);
+            other.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          document.querySelectorAll("[data-proof-pane]").forEach(function (pane) {
+            pane.hidden = pane.getAttribute("data-proof-pane") !== target;
+          });
+        });
+      });
+    })();
+  </script>
+{% endblock %}

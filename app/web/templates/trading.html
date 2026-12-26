@@ -1,0 +1,510 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Автоторговля Bitget Spot</h1>
+      <p class="page-subtitle">
+        Автоматическая спотовая покупка с биржевыми рыночными Stop-Loss / Take-Profit (plan-ордера с учётом комиссий) при детекте BUY-робота.
+      </p>
+    </div>
+    <div class="page-header-right">
+      {% if settings.trading_enabled %}
+        {% if settings.trading_mode == 'live' %}
+          <span class="badge badge-status-err mono">● LIVE ВКЛЮЧЁН</span>
+        {% elif settings.trading_mode == 'demo' %}
+          <span class="badge badge-status-warn mono">● DEMO ВКЛЮЧЁН</span>
+        {% else %}
+          <span class="badge badge-session-active mono">● PAPER ВКЛЮЧЁН</span>
+        {% endif %}
+      {% else %}
+        <span class="badge badge-session-finished mono">Автоторговля ВЫКЛ</span>
+      {% endif %}
+      <span class="signal-hero-meta mono">Обновлено: {{ updated_at | dt_full }}</span>
+    </div>
+  </div>
+
+  {% if flash_success %}
+    <div class="alert-banner alert-banner-success" role="status">
+      {{ flash_success }}
+    </div>
+  {% endif %}
+
+  {% if flash_error %}
+    <div class="alert-banner alert-banner-error" role="alert">
+      {{ flash_error }}
+    </div>
+  {% endif %}
+
+  {% if error_summary %}
+    <div class="alert-banner alert-banner-error" role="alert">
+      <strong>Проверьте корректность параметров торговли:</strong>
+      <ul>
+        {% for msg in error_summary %}
+          <li>{{ msg }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% include "partials/trading_live.html" %}
+
+  <form id="trading-settings-form" method="post" action="/trading/settings" novalidate style="margin-top: 20px;">
+    <div class="settings-grid">
+      <!-- Карточка 1: Режим и подключение Bitget Spot -->
+      <section class="card settings-card">
+        <div class="settings-card-header">
+          <div>
+            <h2 class="settings-card-title">Подключение и режим исполнения</h2>
+            <p class="settings-card-desc">Рекомендуется сначала проверить входы и стопы в Paper или Bitget Demo</p>
+          </div>
+          <label class="switch" title="Включить или выключить автоматическую покупку на споте">
+            <input
+              type="checkbox"
+              name="trading_enabled"
+              {% if form_values.trading_enabled %}checked{% endif %}
+            >
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="settings-card-body">
+          <div class="form-field">
+            <label class="form-label" for="trading_mode">Режим торговли</label>
+            <select id="trading_mode" name="trading_mode" class="form-input">
+              <option value="paper" {% if form_values.trading_mode == 'paper' %}selected{% endif %}>
+                Paper (симуляция по реальным ценам Bitget Spot, без ордеров)
+              </option>
+              <option value="demo" {% if form_values.trading_mode == 'demo' %}selected{% endif %}>
+                Demo (Bitget Demo Trading — виртуальные USDT, заголовок paptrading: 1)
+              </option>
+              <option value="live" {% if form_values.trading_mode == 'live' %}selected{% endif %}>
+                Live (реальный Bitget Spot — реальные деньги!)
+              </option>
+            </select>
+          </div>
+
+          <div class="trading-cred-note">
+            {% if cred_source == 'env' %}
+              <span class="badge badge-status-ok">Ключи загружены из .env</span>
+              <span class="field-hint">Переменные BITGET_API_KEY / SECRET / PASSPHRASE в .env имеют приоритет.</span>
+            {% elif cred_source == 'db' %}
+              <span class="badge badge-status-warn">Ключи сохранены в БД</span>
+              <span class="field-hint">Secret и Passphrase скрыты. Оставьте пустыми, чтобы сохранить текущие.</span>
+            {% else %}
+              <span class="badge badge-session-finished">Ключи не заданы</span>
+              <span class="field-hint">Для режима Paper ключи не нужны. Для Demo/Live укажите ключи Bitget с правом Spot Trade.</span>
+            {% endif %}
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="bitget_api_key">Bitget API Key</label>
+            <input
+              type="text"
+              id="bitget_api_key"
+              name="bitget_api_key"
+              class="form-input mono"
+              value="{{ form_values.bitget_api_key }}"
+              placeholder="bg_... (или задайте в .env)"
+              autocomplete="off"
+            >
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="bitget_api_secret">Bitget API Secret</label>
+            <input
+              type="password"
+              id="bitget_api_secret"
+              name="bitget_api_secret"
+              class="form-input mono"
+              value=""
+              placeholder="{% if form_values.has_db_secret %}•••••••• (сохранён, введите новый для замены){% else %}Вставьте API Secret{% endif %}"
+              autocomplete="new-password"
+            >
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="bitget_api_passphrase">Bitget API Passphrase</label>
+            <input
+              type="password"
+              id="bitget_api_passphrase"
+              name="bitget_api_passphrase"
+              class="form-input mono"
+              value=""
+              placeholder="{% if form_values.has_db_passphrase %}•••••••• (сохранён, введите новый для замены){% else %}Кодовая фраза API-ключа{% endif %}"
+              autocomplete="new-password"
+            >
+          </div>
+
+          {% if form_values.has_db_secret or form_values.has_db_passphrase %}
+            <label class="toggle-row">
+              <span class="toggle-row-text">
+                <span class="toggle-row-title">Очистить сохранённые в БД ключи</span>
+                <span class="field-hint">Удалит API Key, Secret и Passphrase из app_settings при сохранении</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" name="clear_bitget_keys">
+                <span class="switch-slider"></span>
+              </span>
+            </label>
+          {% endif %}
+
+          <div class="telegram-test-row">
+            <button
+              type="button"
+              class="btn btn-gold"
+              hx-post="/trading/test-connection"
+              hx-include="#trading-settings-form"
+              hx-target="#bitget-test-slot"
+              hx-swap="innerHTML"
+              hx-indicator="#bitget-test-indicator"
+            >
+              Проверить подключение и баланс
+            </button>
+            <span id="bitget-test-indicator" class="htmx-indicator">Проверка...</span>
+            <div id="bitget-test-slot" class="telegram-test-slot"></div>
+          </div>
+
+          <label class="toggle-row">
+            <span class="toggle-row-text">
+              <span class="toggle-row-title">Уведомления о сделках в Telegram</span>
+              <span class="field-hint">Присылать карточки спотовых покупок и продаж с PnL</span>
+            </span>
+            <span class="switch">
+              <input
+                type="checkbox"
+                name="trading_notify_telegram"
+                {% if form_values.trading_notify_telegram %}checked{% endif %}
+              >
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Карточка 2: Параметры спотового ордера и риск-менеджмент -->
+      <section class="card settings-card">
+        <div class="settings-card-header">
+          <div>
+            <h2 class="settings-card-title">Позиция, SL/TP и риск-лимиты</h2>
+            <p class="settings-card-desc">Рыночный Stop-Loss с учётом спотовой комиссии, защита от погони и дневной лимит</p>
+          </div>
+        </div>
+
+        <div class="settings-card-body">
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="trading_order_usdt">Сумма покупки (USDT)</label>
+              <input
+                type="number"
+                id="trading_order_usdt"
+                name="trading_order_usdt"
+                class="form-input mono {% if field_errors.get('trading_order_usdt') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_order_usdt }}"
+                min="1"
+                step="any"
+              >
+              {% if field_errors.get('trading_order_usdt') %}
+                <span class="field-error">{{ field_errors.get('trading_order_usdt') }}</span>
+              {% else %}
+                <span class="field-hint">Сколько USDT тратим на одну спотовую покупку</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_max_open_positions">Макс. открытых позиций</label>
+              <input
+                type="number"
+                id="trading_max_open_positions"
+                name="trading_max_open_positions"
+                class="form-input mono {% if field_errors.get('trading_max_open_positions') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_max_open_positions }}"
+                min="1"
+                max="20"
+                step="1"
+              >
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_stop_loss_pct">Stop-Loss (%)</label>
+              <input
+                type="number"
+                id="trading_stop_loss_pct"
+                name="trading_stop_loss_pct"
+                class="form-input mono {% if field_errors.get('trading_stop_loss_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_stop_loss_pct }}"
+                min="0.2"
+                max="50"
+                step="any"
+              >
+              {% if field_errors.get('trading_stop_loss_pct') %}
+                <span class="field-error">{{ field_errors.get('trading_stop_loss_pct') }}</span>
+              {% else %}
+                <span class="field-hint">Рыночный plan-ордер (fill_price) ниже входа</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_take_profit_pct">Take-Profit (%)</label>
+              <input
+                type="number"
+                id="trading_take_profit_pct"
+                name="trading_take_profit_pct"
+                class="form-input mono {% if field_errors.get('trading_take_profit_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_take_profit_pct }}"
+                min="0.2"
+                max="200"
+                step="any"
+              >
+              {% if field_errors.get('trading_take_profit_pct') %}
+                <span class="field-error">{{ field_errors.get('trading_take_profit_pct') }}</span>
+              {% else %}
+                <span class="field-hint">Рыночный plan-ордер выше входа + страховка воркера</span>
+              {% endif %}
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_daily_loss_limit_usd">Дневной лимит убытка ($)</label>
+              <input
+                type="number"
+                id="trading_daily_loss_limit_usd"
+                name="trading_daily_loss_limit_usd"
+                class="form-input mono {% if field_errors.get('trading_daily_loss_limit_usd') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_daily_loss_limit_usd }}"
+                min="0"
+                step="any"
+              >
+              <span class="field-hint">0 = без лимита; блокирует входы до конца UTC-суток</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_min_session_ticks">Мин. ударов сессии</label>
+              <input
+                type="number"
+                id="trading_min_session_ticks"
+                name="trading_min_session_ticks"
+                class="form-input mono {% if field_errors.get('trading_min_session_ticks') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_min_session_ticks }}"
+                min="0"
+                max="500"
+                step="1"
+              >
+              <span class="field-hint">0 = вход сразу; например 10 — ждать 10 ударов</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_min_session_duration_sec">Мин. время работы (с)</label>
+              <input
+                type="number"
+                id="trading_min_session_duration_sec"
+                name="trading_min_session_duration_sec"
+                class="form-input mono {% if field_errors.get('trading_min_session_duration_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_min_session_duration_sec }}"
+                min="0"
+                max="600"
+                step="1"
+              >
+              <span class="field-hint">0 = выкл; сколько секунд робот должен стабильно бить</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_min_session_usd">Мин. объём сессии ($)</label>
+              <input
+                type="number"
+                id="trading_min_session_usd"
+                name="trading_min_session_usd"
+                class="form-input mono {% if field_errors.get('trading_min_session_usd') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_min_session_usd }}"
+                min="0"
+                step="any"
+              >
+              <span class="field-hint">0 = выкл; отсекает мелкие вспышки до подтверждения</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_min_entry_buy_ratio_pct">Мин. доля BUY при входе (%)</label>
+              <input
+                type="number"
+                id="trading_min_entry_buy_ratio_pct"
+                name="trading_min_entry_buy_ratio_pct"
+                class="form-input mono {% if field_errors.get('trading_min_entry_buy_ratio_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_min_entry_buy_ratio_pct }}"
+                min="0"
+                max="100"
+                step="any"
+              >
+              <span class="field-hint">0 = выкл; защищает от входа под встречный слив</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_anti_dump_drop_pct">Анти-дамп: макс. слив (%)</label>
+              <input
+                type="number"
+                id="trading_anti_dump_drop_pct"
+                name="trading_anti_dump_drop_pct"
+                class="form-input mono {% if field_errors.get('trading_anti_dump_drop_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_anti_dump_drop_pct }}"
+                min="0"
+                max="90"
+                step="any"
+              >
+              <span class="field-hint">Не входить, если цена упала от хая сильнее X% (0 = выкл)</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_anti_dump_window_min">Анти-дамп: окно (мин)</label>
+              <input
+                type="number"
+                id="trading_anti_dump_window_min"
+                name="trading_anti_dump_window_min"
+                class="form-input mono {% if field_errors.get('trading_anti_dump_window_min') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_anti_dump_window_min }}"
+                min="1"
+                max="240"
+                step="1"
+              >
+              <span class="field-hint">За сколько минут смотреть локальный хай на Bitget Spot</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_entry_delay_sec">Задержка входа (с)</label>
+              <input
+                type="number"
+                id="trading_entry_delay_sec"
+                name="trading_entry_delay_sec"
+                class="form-input mono {% if field_errors.get('trading_entry_delay_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_entry_delay_sec }}"
+                min="0"
+                max="60"
+                step="1"
+              >
+              <span class="field-hint">0 = сразу; например 5 с для доп. подтверждения</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_max_chase_pct">Макс. уход цены вверх (%)</label>
+              <input
+                type="number"
+                id="trading_max_chase_pct"
+                name="trading_max_chase_pct"
+                class="form-input mono {% if field_errors.get('trading_max_chase_pct') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_max_chase_pct }}"
+                min="0"
+                max="25"
+                step="any"
+              >
+              <span class="field-hint">Не входить, если цена уже улетела выше детекта (0 = выкл)</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_symbol_cooldown_sec">Cooldown по тикеру (с)</label>
+              <input
+                type="number"
+                id="trading_symbol_cooldown_sec"
+                name="trading_symbol_cooldown_sec"
+                class="form-input mono {% if field_errors.get('trading_symbol_cooldown_sec') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_symbol_cooldown_sec }}"
+                min="0"
+                max="86400"
+                step="10"
+              >
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <span class="toggle-row-text">
+              <span class="toggle-row-title">Блокировать повторный вход по монете</span>
+              <span class="field-hint">Запрещает повторно заходить в ту же монету на заданное число часов (например, на 24ч после стопа)</span>
+            </span>
+            <span class="switch">
+              <input
+                type="checkbox"
+                name="trading_reentry_block_enabled"
+                {% if form_values.trading_reentry_block_enabled %}checked{% endif %}
+              >
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="trading_reentry_block_scope">Когда срабатывает блокировка</label>
+              <select
+                id="trading_reentry_block_scope"
+                name="trading_reentry_block_scope"
+                class="form-input {% if field_errors.get('trading_reentry_block_scope') %}is-invalid{% endif %}"
+              >
+                <option value="loss_only" {% if form_values.trading_reentry_block_scope == 'loss_only' %}selected{% endif %}>
+                  Только после убытка / Stop-Loss
+                </option>
+                <option value="any_trade" {% if form_values.trading_reentry_block_scope == 'any_trade' %}selected{% endif %}>
+                  После любой сделки (TP или SL)
+                </option>
+              </select>
+              <span class="field-hint">В режиме «После убытка» при закрытии в плюс повторный вход разрешён</span>
+            </div>
+
+            <div class="form-field">
+              <label class="form-label" for="trading_reentry_block_hours">Длительность блокировки (ч)</label>
+              <input
+                type="number"
+                id="trading_reentry_block_hours"
+                name="trading_reentry_block_hours"
+                class="form-input mono {% if field_errors.get('trading_reentry_block_hours') %}is-invalid{% endif %}"
+                value="{{ form_values.trading_reentry_block_hours }}"
+                min="1"
+                max="168"
+                step="1"
+              >
+              {% if field_errors.get('trading_reentry_block_hours') %}
+                <span class="field-error">{{ field_errors.get('trading_reentry_block_hours') }}</span>
+              {% else %}
+                <span class="field-hint">24 ч = сутки (от 1 до 168 часов)</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <label class="toggle-row">
+            <span class="toggle-row-text">
+              <span class="toggle-row-title">Продавать позицию при остановке робота</span>
+              <span class="field-hint">Если выключено — держим монету до срабатывания SL или TP</span>
+            </span>
+            <span class="switch">
+              <input
+                type="checkbox"
+                name="trading_close_on_session_end"
+                {% if form_values.trading_close_on_session_end %}checked{% endif %}
+              >
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+        </div>
+      </section>
+    </div>
+
+    <div class="card settings-action-bar">
+      <span class="field-hint">
+        После покупки бот проверяет чистый баланс монеты за вычетом комиссии Bitget и ставит рыночный Stop-Loss. Если SL не выставится — монета продаётся аварийно.
+      </span>
+      <button type="submit" class="btn btn-gold">
+        Сохранить настройки торговли
+      </button>
+    </div>
+  </form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  // Переход на график сделки по клику на строку в таблицах «Открытые позиции» и «История»
+  document.addEventListener("click", function (event) {
+    const row = event.target.closest("tr.signal-row[data-href]");
+    if (!row) {
+      return;
+    }
+    if (event.target.closest("a, button, form, input")) {
+      return;
+    }
+    window.location.href = row.dataset.href;
+  });
+</script>
+{% endblock %}

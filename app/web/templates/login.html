@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title or "Вход — Bitget Spot Robot Detector" }}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="login-shell">
+    <section class="login-card" aria-labelledby="login-heading">
+      <div class="login-brand">
+        <div class="login-brand-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M10.4 4L4 10.4L10.4 16.8H14.5L8.1 10.4L14.5 4H10.4Z"
+              fill="currentColor"
+            />
+            <path
+              d="M13.6 20L20 13.6L13.6 7.2H9.5L15.9 13.6L9.5 20H13.6Z"
+              fill="currentColor"
+              fill-opacity="0.72"
+            />
+          </svg>
+        </div>
+        <h1 id="login-heading" class="login-title">BITGET SPOT DETECTOR</h1>
+        <p class="login-subtitle">Скринер алгоритмических BUY-роботов и автоторговля на Bitget Spot</p>
+      </div>
+
+      {% if error_message %}
+      <div class="alert-banner alert-banner-error" role="alert">
+        {{ error_message }}
+      </div>
+      {% endif %}
+
+      <form method="post" action="/login" autocomplete="on">
+        <input type="hidden" name="next" value="{{ next_url }}">
+
+        <div class="form-field">
+          <label for="username" class="form-label">Логин</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            class="form-input"
+            value="{{ username_value }}"
+            placeholder="admin"
+            autocomplete="username"
+            required
+            autofocus
+          >
+        </div>
+
+        <div class="form-field">
+          <label for="password" class="form-label">Пароль</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            class="form-input"
+            placeholder="••••••••"
+            autocomplete="current-password"
+            required
+          >
+        </div>
+
+        <button type="submit" class="btn btn-gold login-submit">
+          Войти в скринер
+        </button>
+      </form>
+    </section>
+  </div>
+</body>
+</html>

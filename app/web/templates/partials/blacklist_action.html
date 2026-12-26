@@ -1,0 +1,26 @@
+<div id="blacklist-action-wrap" class="blacklist-action-wrap">
+  {% if is_blacklisted %}
+    <div style="display: flex; flex-direction: column; gap: 2px;">
+      <span class="badge badge-status-err">{{ signal.symbol }} в чёрном списке</span>
+      {% if just_blacklisted %}
+        <span class="field-hint">Воркер перестанет анализировать монету в течение 3 с.</span>
+      {% else %}
+        <span class="field-hint">Монета игнорируется детектором. Убрать можно в «Настройках».</span>
+      {% endif %}
+    </div>
+    <a href="/settings" class="btn btn-sm btn-ghost">Настройки</a>
+  {% else %}
+    <span class="field-hint">Игнорировать шумную монету в детекторе</span>
+    <form
+      method="post"
+      action="/signals/{{ signal.id }}/blacklist"
+      hx-post="/signals/{{ signal.id }}/blacklist"
+      hx-target="#blacklist-action-wrap"
+      hx-swap="outerHTML"
+    >
+      <button type="submit" class="btn btn-sm btn-danger">
+        Добавить в чёрный список
+      </button>
+    </form>
+  {% endif %}
+</div>

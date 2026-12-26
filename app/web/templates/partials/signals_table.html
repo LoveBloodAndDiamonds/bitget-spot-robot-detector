@@ -1,0 +1,259 @@
+<div
+  id="signals-container"
+  class="feed-live-region"
+  data-latest-id="{{ latest_id }}"
+  hx-get="/partials/signals"
+  hx-trigger="every 3s"
+  hx-include="#feed-filter-form"
+  hx-target="#signals-container"
+  hx-swap="outerHTML"
+>
+  {% if active_signals %}
+  <section class="active-robots-section" aria-label="Активные роботы сейчас">
+    <div class="active-robots-head">
+      <div class="active-robots-title-wrap">
+        <span class="live-dot active-pulse" aria-hidden="true"></span>
+        <h2 class="active-robots-title">Активные роботы сейчас</h2>
+        <span class="badge badge-session-active mono">{{ active_signals | length }}</span>
+      </div>
+      <span class="active-robots-sub">Обновляется в реальном времени каждые 3 с</span>
+    </div>
+
+    <div class="active-robots-grid">
+      {% for sig in active_signals %}
+        {% set sess = sig | session_info %}
+        <article
+          class="card active-robot-card"
+          data-href="/signals/{{ sig.id }}"
+          data-signal-id="{{ sig.id }}"
+        >
+          <div class="active-robot-top">
+            <div class="active-robot-id">
+              <a href="/signals/{{ sig.id }}" class="ticker-link active-robot-ticker">{{ sig.symbol }}</a>
+              <span class="badge badge-binance">Spot</span>
+              <span class="badge badge-mode-periodic">{{ sig.detector_mode | mode_label }}</span>
+            </div>
+            <span class="badge badge-session-active mono">
+              <span class="live-dot" aria-hidden="true"></span>
+              {{ sess.duration_sec | duration(0) }}
+            </span>
+          </div>
+
+          <div class="active-robot-stats">
+            <div class="active-stat">
+              <span class="active-stat-label">Удары</span>
+              <span class="active-stat-val tabular text-green">{{ sess.ticks_count | plural_hits }}</span>
+              <span class="active-stat-sub mono">
+                {% if sig.period_sec is not none %}~{{ sig.period_sec | duration(2) }}{% else %}—{% endif %}
+              </span>
+            </div>
+            <div class="active-stat">
+              <span class="active-stat-label">Объём сессии</span>
+              <span class="active-stat-val mono text-gold">{{ sess.total_usd | usd }}</span>
+              <span class="active-stat-sub mono">ср. {{ sess.avg_slice_usd | usd }}</span>
+            </div>
+            <div class="active-stat">
+              <span class="active-stat-label">Цена</span>
+              <span class="active-stat-val mono {% if sess.price_change_pct > 0 %}delta-pos{% elif sess.price_change_pct < 0 %}delta-neg{% else %}delta-flat{% endif %}">
+                {{ sess.price_change_pct | pct(true, 2) }}
+              </span>
+              <span class="active-stat-sub mono">{{ sess.price_last | price }} · пик {{ sess.price_max_change_pct | pct(true, 1) }}</span>
+            </div>
+          </div>
+
+          <div class="active-robot-footer">
+            <span class="badge {% if sess.buy_ratio_pct >= 80 %}badge-buy{% else %}badge-buy-mid{% endif %}">
+              BUY {{ sess.buy_ratio_pct | pct(false, 0) }}
+            </span>
+            <span class="active-robot-start mono">Старт {{ sess.started_at_ms | ts_ms_time }}</span>
+            <div class="quick-links">
+              <a
+                href="{{ sig.symbol | bitget_url }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="ext-pill is-binance"
+              >
+                Bitget Spot
+              </a>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% else %}
+  <div class="card active-robots-empty-bar" aria-label="Активные роботы сейчас">
+    <div class="active-robots-title-wrap">
+      <span class="active-idle-dot" aria-hidden="true"></span>
+      <span class="active-robots-empty-title">Активные роботы сейчас</span>
+      <span class="badge badge-session-finished mono">0</span>
+    </div>
+    <span class="active-robots-sub">
+      Как только на Bitget Spot включится BUY-робот, его живая карточка появится здесь и будет обновляться каждые 3 с
+    </span>
+  </div>
+  {% endif %}
+
+  <div class="card signals-card">
+  {% if signals %}
+  <div class="table-scroll">
+    <table class="signals-table">
+      <colgroup>
+        <col class="col-w-time">
+        <col class="col-w-ticker">
+        <col class="col-w-mode">
+        <col class="col-w-interval">
+        <col class="col-w-hits">
+        <col class="col-w-volume">
+        <col class="col-w-buy">
+        <col class="col-w-price">
+        <col class="col-w-actions">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="col-left">Старт / Статус</th>
+          <th class="col-left">Тикер</th>
+          <th class="col-left">Тип</th>
+          <th class="col-num">Интервал</th>
+          <th class="col-num">Удары</th>
+          <th class="col-num">Объём</th>
+          <th class="col-center">BUY %</th>
+          <th class="col-num">Цена</th>
+          <th class="col-actions">Биржа</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for signal in signals %}
+        {% set sess = signal | session_info %}
+        <tr
+          class="signal-row {% if sess.is_active %}is-session-active{% elif loop.first and signal.id == latest_id %}is-latest{% endif %}"
+          data-href="/signals/{{ signal.id }}"
+          data-signal-id="{{ signal.id }}"
+        >
+          <td class="col-left mono">
+            <div class="cell-stack">
+              <span class="cell-primary">{{ sess.started_at_ms | ts_ms_time }}</span>
+              {% if sess.is_active %}
+                <span class="cell-sub text-green">● LIVE · {{ sess.duration_sec | duration(0) }}</span>
+              {% else %}
+                <span class="cell-sub">{{ signal.created_at | dt_full }}</span>
+              {% endif %}
+            </div>
+          </td>
+
+          <td class="col-left">
+            <div class="cell-stack">
+              <a href="/signals/{{ signal.id }}" class="ticker-link">{{ signal.symbol }}</a>
+              <div>
+                <span class="badge badge-binance">Bitget Spot</span>
+              </div>
+            </div>
+          </td>
+
+          <td class="col-left">
+            <span class="badge badge-mode-periodic" title="Ритмичные покупки через примерно равные паузы (робот-метроном)">{{ signal.detector_mode | mode_label }}</span>
+          </td>
+
+          <td class="col-num mono">
+            {% if signal.period_sec is not none %}
+            <div class="cell-stack">
+              <span class="cell-primary">~{{ signal.period_sec | duration(2) }}</span>
+              {% if signal.period_std_sec is not none %}
+              <span class="cell-sub">(±{{ signal.period_std_sec | duration(2) }})</span>
+              {% endif %}
+            </div>
+            {% else %}
+            <span class="cell-sub">—</span>
+            {% endif %}
+          </td>
+
+          <td class="col-num tabular">
+            <div class="cell-stack">
+              <span class="cell-primary">{{ sess.ticks_count | plural_hits }}</span>
+              <span class="cell-sub">/ {{ sess.duration_sec | duration(1 if sess.duration_sec < 60 else 0) }}</span>
+            </div>
+          </td>
+
+          <td class="col-num mono">
+            <div class="cell-stack">
+              <span class="cell-primary">{{ sess.total_usd | usd }}</span>
+              <span class="cell-sub">ср. {{ sess.avg_slice_usd | usd }}</span>
+            </div>
+          </td>
+
+          <td class="col-center">
+            <span class="badge {% if sess.buy_ratio_pct >= 80 %}badge-buy{% else %}badge-buy-mid{% endif %}">
+              BUY {{ sess.buy_ratio_pct | pct(false, 0) }}
+            </span>
+          </td>
+
+          <td class="col-num mono">
+            <div class="cell-stack">
+              <span class="cell-primary">{{ sess.price_last | price }}</span>
+              <span class="cell-sub {% if sess.price_change_pct > 0 %}delta-pos{% elif sess.price_change_pct < 0 %}delta-neg{% else %}delta-flat{% endif %}">
+                {{ sess.price_change_pct | pct(true, 2) }}
+              </span>
+            </div>
+          </td>
+
+          <td class="col-actions">
+            <div class="quick-links">
+              <a
+                href="{{ signal.symbol | bitget_url }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="ext-pill is-binance"
+                title="Открыть {{ signal.symbol }} на Bitget Spot"
+              >
+                Bitget Spot
+              </a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="feed-footer">
+    <span class="feed-meta tabular">
+      Показано {{ (signals | length) | plural_signals }} · автообновление 3 с
+    </span>
+    {% if has_more %}
+    <button
+      type="button"
+      class="btn btn-sm btn-ghost"
+      hx-get="/partials/signals"
+      hx-include="#feed-filter-form"
+      hx-vals='{"limit": {{ query.next_limit }}}'
+      hx-target="#signals-container"
+      hx-swap="outerHTML"
+      onclick="document.getElementById('feed-limit-input').value='{{ query.next_limit }}'"
+    >
+      Загрузить ещё
+    </button>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-state-icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <polyline points="12 6 12 12 16 14"></polyline>
+      </svg>
+    </div>
+    <h2 class="empty-state-title">Сигналов по текущим фильтрам пока нет</h2>
+    <p class="empty-state-text">
+      Лента обновляется автоматически каждые 3 секунды. Как только воркер обнаружит ритмичного BUY-робота на Bitget Spot, запись появится здесь мгновенно.
+    </p>
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+{% if include_live_oob %}
+<span id="live-status-pill" hx-swap-oob="outerHTML" class="badge-live tabular {% if not live_status.is_online %}is-offline{% endif %}">
+  <span class="live-dot" aria-hidden="true"></span>
+  <span>{{ live_status.label }}</span>
+</span>
+{% endif %}

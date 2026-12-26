@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Диагностика системы</h1>
+      <p class="page-subtitle">
+        Телеметрия воркера, состояние WebSocket-шардов Bitget Spot и статистика доставки уведомлений.
+      </p>
+    </div>
+    <div class="page-header-right">
+      <span id="diag-refresh-indicator" class="htmx-indicator">Обновление...</span>
+      <span class="badge badge-aster-only mono">Автообновление · 5с</span>
+    </div>
+  </div>
+
+  <div
+    id="diagnostics-body"
+    hx-get="/partials/diagnostics"
+    hx-trigger="every 5s"
+    hx-swap="innerHTML"
+    hx-indicator="#diag-refresh-indicator"
+  >
+    {% include "partials/diagnostics_body.html" %}
+  </div>
+{% endblock %}

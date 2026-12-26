@@ -1,0 +1,159 @@
+<!-- 4 сводные KPI-карточки из единой записи worker_heartbeat -->
+<section class="diag-kpi-grid" aria-label="Ключевые показатели воркера">
+  <article class="card diag-kpi-card">
+    <div class="diag-kpi-top">
+      <span class="kpi-label">Статус воркера</span>
+      {% if diag.is_online %}
+        <span class="badge badge-status-ok">ONLINE</span>
+      {% else %}
+        <span class="badge badge-status-err">OFFLINE</span>
+      {% endif %}
+    </div>
+    <div class="diag-kpi-value mono {% if diag.is_online %}text-green{% else %}text-red{% endif %}">
+      {% if diag.is_online %}Активен{% else %}Остановлен{% endif %}
+    </div>
+    <div class="diag-kpi-meta mono">
+      <span>Uptime: {{ diag.uptime_label }}</span>
+      <span>Heartbeat: {{ diag.heartbeat_time_label }} ({{ diag.heartbeat_age_label }})</span>
+    </div>
+  </article>
+
+  <article class="card diag-kpi-card">
+    <div class="diag-kpi-top">
+      <span class="kpi-label">WS Шарды Bitget Spot</span>
+      {% if diag.shards_total > 0 and diag.shards_active == diag.shards_total %}
+        <span class="badge badge-status-ok">Все подключены</span>
+      {% elif diag.shards_active > 0 %}
+        <span class="badge badge-status-warn">Частично</span>
+      {% else %}
+        <span class="badge badge-status-err">Нет связи</span>
+      {% endif %}
+    </div>
+    <div class="diag-kpi-value mono">
+      {{ diag.shards_active }} <span class="text-muted">/ {{ diag.shards_total }}</span>
+    </div>
+    <div class="diag-kpi-meta mono">
+      <span>Переподключений: {{ diag.reconnects_total }}</span>
+      <span>Ошибок парсинга: {{ diag.parse_errors_total }}</span>
+    </div>
+  </article>
+
+  <article class="card diag-kpi-card">
+    <div class="diag-kpi-top">
+      <span class="kpi-label">Охват рынка</span>
+      <span class="badge badge-binance">USDT Spot</span>
+    </div>
+    <div class="diag-kpi-value mono text-gold">
+      {{ diag.spot_symbols_count }}
+    </div>
+    <div class="diag-kpi-meta">
+      <span>Активных крипто-пар Bitget Spot</span>
+      <span class="mono">Автоторговля: {{ diag.trading_mode | upper if diag.trading_enabled else "ВЫКЛ" }}</span>
+    </div>
+  </article>
+
+  <article class="card diag-kpi-card">
+    <div class="diag-kpi-top">
+      <span class="kpi-label">Поток сделок</span>
+      <span class="badge badge-aster-only mono">{{ diag.last_trade_label }}</span>
+    </div>
+    <div class="diag-kpi-value mono">
+      {{ "%.1f" | format(diag.trades_per_sec) }} <span class="text-muted" style="font-size: 14px;">сд/с</span>
+    </div>
+    <div class="diag-kpi-meta mono">
+      <span>Всего за сессию: {{ "{:,}".format(diag.trades_total) }}</span>
+      <span>Сигналов: {{ diag.signals_emitted_session }} · активных сессий: {{ diag.active_sessions_count }}</span>
+    </div>
+  </article>
+</section>
+
+<!-- Нижняя пара карточек: синхронизация справочников + статистика за 1ч/24ч -->
+<section class="diag-bottom-grid">
+  <article class="card diag-panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Синхронизация справочников</h2>
+        <span class="panel-subtitle">REST-источники спотовых пар и 24h объёмов Bitget</span>
+      </div>
+    </div>
+
+    <div class="diag-sync-list">
+      {% for item in diag.sync_items %}
+        <div class="diag-sync-row">
+          <div class="diag-sync-main">
+            <span class="diag-sync-name">{{ item.title }}</span>
+            <span class="diag-sync-detail">
+              {{ item.subtitle }} · записей: <strong class="mono">{{ item.count }}</strong>
+            </span>
+            <span class="diag-sync-detail mono">
+              Последний успех: {{ item.last_ok_label }}
+            </span>
+            {% if item.last_error %}
+              <span class="diag-sync-err">{{ item.last_error }}</span>
+            {% endif %}
+          </div>
+
+          {% if item.status == 'ok' %}
+            <span class="badge badge-status-ok">{{ item.status_label }}</span>
+          {% elif item.status == 'error' %}
+            <span class="badge badge-status-err">{{ item.status_label }}</span>
+          {% else %}
+            <span class="badge badge-status-warn">{{ item.status_label }}</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </article>
+
+  <article class="card diag-panel">
+    <div class="panel-header">
+      <div>
+        <h2 class="panel-title">Сигналы и доставка Telegram</h2>
+        <span class="panel-subtitle">Агрегация по базе данных за 1ч и 24ч</span>
+      </div>
+    </div>
+
+    <table class="diag-stats-table">
+      <thead>
+        <tr>
+          <th>Метрика</th>
+          <th class="num">За 1 час</th>
+          <th class="num">За 24 часа</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Найдено сигналов</td>
+          <td class="num mono text-gold">{{ diag.stats_1h.total_signals }}</td>
+          <td class="num mono text-gold">{{ diag.stats_24h.total_signals }}</td>
+        </tr>
+        <tr>
+          <td>Доставлено в Telegram</td>
+          <td class="num mono">{{ diag.stats_1h.telegram_sent_count }}</td>
+          <td class="num mono">{{ diag.stats_24h.telegram_sent_count }}</td>
+        </tr>
+        <tr>
+          <td>Ошибок Telegram</td>
+          <td class="num mono {% if diag.stats_1h.telegram_error_count > 0 %}text-red{% else %}text-muted{% endif %}">
+            {{ diag.stats_1h.telegram_error_count }}
+          </td>
+          <td class="num mono {% if diag.stats_24h.telegram_error_count > 0 %}text-red{% else %}text-muted{% endif %}">
+            {{ diag.stats_24h.telegram_error_count }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="diag-runtime-pills">
+      <span class="badge {% if diag.periodic_enabled %}badge-mode-periodic{% else %}badge-aster-only{% endif %}">
+        Periodic: {{ "ВКЛ" if diag.periodic_enabled else "ВЫКЛ" }}
+      </span>
+      <span class="badge {% if diag.telegram_enabled %}badge-status-ok{% else %}badge-aster-only{% endif %}">
+        Telegram: {{ "ВКЛ" if diag.telegram_enabled else "ВЫКЛ" }}
+      </span>
+      <span class="badge badge-aster-only mono">
+        Очереди: sig {{ diag.signal_queue_size }} · tg {{ diag.telegram_queue_size }}
+      </span>
+    </div>
+  </article>
+</section>

@@ -1,0 +1,114 @@
+<section
+  id="signal-live-kpi"
+  class="kpi-strip"
+  aria-label="Ключевые метрики сессии робота"
+  {% if sess.is_active %}
+    hx-get="/partials/signals/{{ signal.id }}/live"
+    hx-trigger="every 3s"
+    hx-target="#signal-live-kpi"
+    hx-swap="outerHTML"
+  {% endif %}
+>
+  <div class="kpi-tile">
+    <span class="kpi-label">Период ритма</span>
+    <span class="kpi-value mono text-gold">
+      {% if signal.period_sec is not none %}
+        ~{{ signal.period_sec | duration(2) }}
+      {% else %}
+        —
+      {% endif %}
+    </span>
+    <span class="kpi-sub mono">
+      {% if signal.period_std_sec is not none %}
+        ±{{ signal.period_std_sec | duration(2) }} (разброс)
+      {% else %}
+        —
+      {% endif %}
+    </span>
+  </div>
+
+  <div class="kpi-tile">
+    <span class="kpi-label">Удары за сессию</span>
+    <span class="kpi-value tabular">{{ sess.ticks_count | plural_hits }}</span>
+    <span class="kpi-sub mono">
+      за {{ sess.duration_sec | duration(1 if sess.duration_sec < 60 else 0) }} · старт: {{ signal.ticks_count }}
+    </span>
+  </div>
+
+  <div class="kpi-tile">
+    <span class="kpi-label">Сумма сессии</span>
+    <span class="kpi-value mono text-green">{{ sess.total_usd | usd }}</span>
+    <span class="kpi-sub mono">ср. {{ sess.avg_slice_usd | usd }} / удар</span>
+  </div>
+
+  <div class="kpi-tile">
+    <span class="kpi-label">Доля BUY</span>
+    <span class="kpi-value mono {% if sess.buy_ratio_pct >= 80 %}text-green{% else %}text-gold{% endif %}">
+      {{ sess.buy_ratio_pct | pct(false, 0) }}
+    </span>
+    <span class="kpi-sub mono">
+      старт: {{ signal.slice_min_usd | usd }} – {{ signal.slice_max_usd | usd }}
+    </span>
+  </div>
+
+  <div class="kpi-tile">
+    <span class="kpi-label">Цена за сессию</span>
+    <span class="kpi-value mono {% if sess.price_change_pct > 0 %}delta-pos{% elif sess.price_change_pct < 0 %}delta-neg{% else %}delta-flat{% endif %}">
+      {{ sess.price_change_pct | pct(true, 2) }}
+    </span>
+    <span class="kpi-sub mono">
+      {{ sess.price_last | price }} · пик {{ sess.price_max_change_pct | pct(true, 2) }}
+    </span>
+  </div>
+
+  <div class="kpi-tile">
+    <span class="kpi-label">24h объём / Фон</span>
+    <span class="kpi-value mono">
+      {% if signal.volume_24h_usd > 0 %}
+        {{ signal.volume_24h_usd | usd(true) }}
+      {% else %}
+        —
+      {% endif %}
+    </span>
+    <span class="kpi-sub mono">фон: {{ "%.1f" | format(signal.baseline_tpm) }} сд/мин</span>
+  </div>
+</section>
+
+{% if include_oob %}
+  <span
+    id="signal-status-badge"
+    hx-swap-oob="outerHTML"
+    class="badge {% if sess.is_active %}badge-session-active{% else %}badge-session-finished{% endif %} mono"
+  >
+    {% if sess.is_active %}
+      <span class="live-dot" aria-hidden="true"></span>
+      АКТИВЕН · {{ sess.duration_sec | duration(0) }}
+    {% else %}
+      Завершён · {{ sess.duration_sec | duration(1 if sess.duration_sec < 60 else 0) }}
+    {% endif %}
+  </span>
+
+  <tbody id="proof-recent-tbody" hx-swap-oob="innerHTML">
+    {% for row in recent_proof_rows %}
+      <tr class="{% if row.is_chain_hit %}is-hit{% else %}is-noise{% endif %}">
+        <td class="mono">{{ row.ts_ms | ts_ms_time(true) }}</td>
+        <td class="mono">
+          {% if row.dt_prev_sec is not none %}+{{ "%.2f" | format(row.dt_prev_sec) }}s{% else %}—{% endif %}
+        </td>
+        <td class="mono {% if row.is_chain_hit %}text-green{% endif %}">{{ row.notional_usd | usd }}</td>
+        <td class="mono">{{ row.vwap_price | price(false) }}</td>
+        <td>
+          {% if row.is_chain_hit %}
+            <span class="badge badge-hit">Ритм</span>
+          {% elif row.side == 'SELL' %}
+            <span class="badge badge-sell">SELL</span>
+          {% else %}
+            <span class="badge badge-noise">Шум</span>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+
+  <span id="proof-recent-count" hx-swap-oob="innerHTML">{{ hits_in_recent }} ритм · {{ noise_in_recent }} шум</span>
+{% endif %}

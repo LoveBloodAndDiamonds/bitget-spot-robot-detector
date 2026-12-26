@@ -1,0 +1,9 @@
+{% if result.ok %}
+  <div class="alert-banner alert-banner-success" role="status">
+    Тестовое сообщение успешно отправлено в Telegram ✓
+  </div>
+{% else %}
+  <div class="alert-banner alert-banner-error" role="alert">
+    {{ result.error or "Не удалось отправить тестовое сообщение в Telegram." }}
+  </div>
+{% endif %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="feed-section" aria-label="Лента обнаруженных роботов">
+  <form
+    id="feed-filter-form"
+    class="feed-toolbar"
+    method="get"
+    action="/"
+    hx-get="/partials/signals"
+    hx-trigger="change from:input[type='radio']"
+    hx-target="#signals-container"
+    hx-swap="outerHTML"
+    hx-indicator="#feed-loading-indicator"
+  >
+    <input type="hidden" id="feed-limit-input" name="limit" value="{{ query.limit }}">
+
+    <div class="feed-filters">
+      <div class="search-box">
+        <svg class="search-box-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="search"
+          name="q"
+          value="{{ query.q }}"
+          class="search-input"
+          placeholder="Поиск тикера (например, MTX)..."
+          aria-label="Поиск тикера"
+          hx-get="/partials/signals"
+          hx-trigger="input changed delay:250ms, search"
+          hx-include="#feed-filter-form"
+          hx-target="#signals-container"
+          hx-swap="outerHTML"
+          hx-indicator="#feed-loading-indicator"
+          oninput="document.getElementById('feed-limit-input').value='30'"
+        >
+      </div>
+
+      <div class="segmented" role="radiogroup" aria-label="Период отображения">
+        <label class="segmented-option">
+          <input type="radio" name="period" value="1h" {% if query.period == '1h' %}checked{% endif %} onchange="document.getElementById('feed-limit-input').value='30'">
+          <span class="segmented-label">1ч</span>
+        </label>
+        <label class="segmented-option">
+          <input type="radio" name="period" value="6h" {% if query.period == '6h' %}checked{% endif %} onchange="document.getElementById('feed-limit-input').value='30'">
+          <span class="segmented-label">6ч</span>
+        </label>
+        <label class="segmented-option">
+          <input type="radio" name="period" value="24h" {% if query.period == '24h' %}checked{% endif %} onchange="document.getElementById('feed-limit-input').value='30'">
+          <span class="segmented-label">24ч</span>
+        </label>
+        <label class="segmented-option">
+          <input type="radio" name="period" value="all" {% if query.period == 'all' %}checked{% endif %} onchange="document.getElementById('feed-limit-input').value='30'">
+          <span class="segmented-label">Все</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="feed-toolbar-right">
+      <span id="feed-loading-indicator" class="htmx-indicator" aria-live="polite">Обновление…</span>
+      <span id="live-status-pill" class="badge-live tabular {% if not live_status.is_online %}is-offline{% endif %}">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>{{ live_status.label }}</span>
+      </span>
+    </div>
+  </form>
+
+  <details class="mode-guide">
+    <summary class="mode-guide-summary">
+      <span class="mode-guide-q" aria-hidden="true">?</span>
+      <span>Памятка простыми словами: как скринер ищет BUY-робота на Bitget Spot</span>
+      <span class="mode-guide-chevron" aria-hidden="true">▾</span>
+    </summary>
+    <div class="mode-guide-grid">
+      <div class="mode-guide-item">
+        <div class="mode-guide-head">
+          <span class="badge badge-mode-periodic">Periodic</span>
+          <span class="mode-guide-tagline">«Робот-метроном»</span>
+        </div>
+        <p class="mode-guide-text">
+          На спотовой паре идут агрессивные покупки примерно через <strong>одинаковые паузы</strong> — например, каждые 2–15 секунд.
+          Алгоритм ловит «покупаша» уже с первых ударов, даже если суммы ордеров немного плавают.
+        </p>
+      </div>
+
+      <div class="mode-guide-item">
+        <div class="mode-guide-head">
+          <span class="badge badge-binance">Настройка фильтров</span>
+          <span class="mode-guide-tagline">Применяется на лету</span>
+        </div>
+        <p class="mode-guide-text">
+          Если нужно отслеживать конкретную монету (например, <code>MTXUSDT</code>) или подкрутить пороги — задайте Whitelist, интервалы и объёмы без перезапуска в разделе <a href="/settings" class="inline-gold-link">Настройки</a>.
+        </p>
+      </div>
+    </div>
+  </details>
+
+  {% include "partials/signals_table.html" %}
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.addEventListener("click", function (event) {
+    const target = event.target.closest("tr.signal-row[data-href], article.active-robot-card[data-href]");
+    if (!target) {
+      return;
+    }
+    if (event.target.closest("a, button")) {
+      return;
+    }
+    window.location.href = target.dataset.href;
+  });
+</script>
+{% endblock %}
