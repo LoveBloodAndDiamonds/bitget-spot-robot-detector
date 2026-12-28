@@ -388,3 +388,9 @@ async def test_web_pages_and_candles_api_render_cleanly() -> None:
             assert r_diag.status_code == 200
             assert "WS Шарды Bitget Spot" in r_diag.text
             assert "487" in r_diag.text
+
+        # После выхода HTMX-запрос на /partials/trading не должен редиректить на голый partial
+        client.cookies.clear()
+        r_htmx = await client.get("/partials/trading", headers={"HX-Request": "true"})
+        assert r_htmx.status_code == 303
+        assert r_htmx.headers["HX-Redirect"] == "/login?next=/trading"

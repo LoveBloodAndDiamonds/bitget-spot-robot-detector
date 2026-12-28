@@ -1,7 +1,7 @@
 """Авторизация веб-интерфейса на подписанных HTTP-only cookie-сессиях."""
 
 import secrets
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -98,15 +98,32 @@ def verify_credentials(username: str, password: str, env: EnvSettings) -> bool:
     return user_ok and pass_ok
 
 
+def _map_partial_to_page(path: str) -> str:
+    """Преобразует технический HTMX-путь `/partials/...` в полноценную страницу интерфейса."""
+    if path == "/partials/trading" or path.startswith("/partials/trading/"):
+        return "/trading"
+    if path == "/partials/diagnostics" or path.startswith("/partials/diagnostics/"):
+        return "/diagnostics"
+    if path.startswith("/partials/signals/"):
+        parts = [part for part in path.split("/") if part]
+        if len(parts) >= 3 and parts[2].isdigit():
+            return f"/signals/{parts[2]}"
+        return "/"
+    return "/"
+
+
 def _sanitize_next_url(next_url: str | None) -> str:
-    """Очищает параметр `next`, разрешая только безопасные относительные пути."""
+    """Очищает параметр `next`, разрешая только безопасные полноценные HTML-страницы."""
     if not next_url:
         return "/"
     cleaned = next_url.strip()
     if not cleaned.startswith("/") or cleaned.startswith("//") or cleaned.startswith("/\\"):
         return "/"
-    if cleaned.startswith("/login") or cleaned.startswith("/logout"):
+    path_only = urlsplit(cleaned).path
+    if path_only.startswith(("/login", "/logout", "/api/")) or path_only == "/api":
         return "/"
+    if path_only.startswith("/partials/") or path_only == "/partials":
+        return _map_partial_to_page(path_only)
     return cleaned
 
 
@@ -132,6 +149,15 @@ def require_page_auth(request: Request) -> str:
     raw_path = request.url.path
     if request.url.query:
         raw_path = f"{raw_path}?{request.url.query}"
+
+    # Для фоновых HTMX-запросов берём текущий URL вкладки браузера, а не `/partials/...`
+    if request.headers.get("HX-Request") == "true":
+        hx_current = request.headers.get("HX-Current-URL", "").strip()
+        if hx_current:
+            parsed = urlsplit(hx_current)
+            if parsed.path:
+                raw_path = f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path
+
     safe_next = _sanitize_next_url(raw_path)
 
     redirect_url = "/login" if safe_next == "/" else f"/login?next={quote(safe_next, safe='/?=&')}"
